@@ -2006,8 +2006,8 @@ export class KuroCatEngine {
     return {
       cx: this.catCenterX,
       cy: headPt.y - 78 + bob,
-      w: 440,
-      h: 234,
+      w: 484,
+      h: 258,
     };
   }
 

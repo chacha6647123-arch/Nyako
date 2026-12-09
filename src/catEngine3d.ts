@@ -5364,8 +5364,8 @@ export class KuroCatEngine3D {
   private ensureWatchTv(): THREE.Group {
     if (this.watchTv) return this.watchTv;
     // Local origin = bottom-centre of the TV frame, so the paws can grip the two little feet below it
-    const W = 3.5;
-    const H = 1.86;
+    const W = 3.85;
+    const H = 2.05;
     const group = new THREE.Group();
     const frameMat = new THREE.MeshBasicMaterial({ color: '#3a3f4a' });
     const darkMat = new THREE.MeshBasicMaterial({ color: '#191c24' });
@@ -7863,7 +7863,7 @@ export class KuroCatEngine3D {
       const watchFrame = smoothstep(0, 1, this.watchAmt);
       const dist = (Math.max(baseDist, aspectFitDist) / Math.max(0.25, this.renderScale)) * (1 + 0.52 * watchFrame);
       const lookAt = this.tmpV1.copy(this.camAnchor);
-      lookAt.y += 1.46 * watchFrame;
+      lookAt.y += 1.52 * watchFrame;
       this.camera.position.set(
         lookAt.x + Math.sin(effAz) * Math.cos(el) * dist,
         lookAt.y + Math.sin(el) * dist,
