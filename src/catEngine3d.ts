@@ -9721,15 +9721,20 @@ export class KuroCatEngine3D {
       }
       pt.x += Math.sin(this.tailPhase * 1.5 + i * 0.68) * 0.045 * w * tailSway;
       pt.y += Math.sin(this.tailPhase * 1.25 + i * 0.85) * 0.05 * w * w * tailSway;
-      const runTail = clamp(this.danceStride / 0.3, 0, 1);
+      const runTail = clamp(this.danceStride / 0.12, 0, 1);
       if (runTail > 0.001) {
-        // Running: the tail streams out straight behind the body, bobbing with each stride
+        // On all fours the tail is carried like a real cat's: straight up off the rump with a soft backward
+        // curve and a little hook at the tip when walking, streaming out behind at a gallop, and swaying
+        // gently from side to side with the steps (never slumped over to one side as when sitting)
+        const g = this.danceGallop;
+        const hook = smoothstep(0.65, 1, w);
+        const sway = Math.sin(this.danceRunPhase - w * 1.9) * w * mix(0.07, 0.04, g);
         // (worked out level with the floor, then turned into the tipped-forward body's own frame)
         tmpTail
           .set(
-            0.05 * Math.sin(this.danceRunPhase + w * 2.2) * w,
-            0.1 * w + 0.62 * w * w + 0.06 * Math.sin(this.danceRunPhase + w * 3) * w,
-            -0.62 * w,
+            sway,
+            mix(0.8 * w * (1 - 0.14 * w) - 0.05 * hook, 0.3 * w + 0.12 * w * w, g) + 0.03 * Math.sin(this.danceRunPhase * 2 - w * 2.4) * w,
+            mix(-0.26 * (1 - (1 - w) * (1 - w)) - 0.12 * hook, -0.8 * w, g),
           )
           .applyAxisAngle(X_AXIS, -this.catRoot.rotation.x);
         tmpTail.y += 0.3;
