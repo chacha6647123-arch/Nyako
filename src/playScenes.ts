@@ -40,6 +40,8 @@ export interface PlayTarget {
   triggerBoopDemo?(): void;
   /** Put the desk away and let the cat lift a TV overhead with both paws. */
   setWatchTvActive?(active: boolean): void;
+  /** Paint a full-body festive outfit onto the cat (null takes it off). */
+  setFestiveOutfit?(id: string | null): void;
   onKeyDown(vk: number, repeat?: boolean, fromDirectClick?: boolean, synthetic?: boolean): void;
   onKeyUp(vk: number): void;
 }
@@ -629,6 +631,7 @@ export class PlayScenesController {
 
     // The engine itself draws the TV, hides the keyboard and raises both paws
     this.host.getTarget()?.setWatchTvActive?.(this.watching && !busy);
+    this.host.getTarget()?.setFestiveOutfit?.(this.settings.outfit);
 
     const wantNight = this.settings.night && !busy && this.isNight();
     if (wantNight && !this.nightEl) {

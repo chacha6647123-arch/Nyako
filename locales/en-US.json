@@ -613,7 +613,12 @@
   "acc": {
     "row_head": "Headwear",
     "row_face": "Face",
-    "row_wear": "Clothes & scarves",
+    "row_wear": "Capes & scarves",
+    "row_outfit": "Festive outfits",
+    "outfit_santa": "Santa suit",
+    "outfit_tang": "Lunar New Year suit",
+    "outfit_pumpkin": "Halloween pumpkin suit",
+    "outfit_sweetheart": "Valentine's sweater",
     "none": "None",
     "witch-hat": "Witch hat",
     "beret": "Beret",

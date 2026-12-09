@@ -5,6 +5,7 @@
  * settings. Both live in localStorage, and a BroadcastChannel carries live updates and commands
  * between the two windows, the same way the knitting state is shared.
  */
+import { getFestiveOutfit } from './festiveOutfits';
 
 export const PLAY_CHANNEL = 'nyako-play-v1';
 export const PLAY_SETTINGS_KEY = 'nyako-play-settings-v1';
@@ -20,6 +21,8 @@ export interface PlaySettings {
   checkin: boolean;
   water: boolean;
   waterMin: number;
+  /** Full-body festive outfit id (see festiveOutfits.ts), or null for none. */
+  outfit: string | null;
 }
 
 export const DEFAULT_PLAY_SETTINGS: PlaySettings = {
@@ -32,6 +35,7 @@ export const DEFAULT_PLAY_SETTINGS: PlaySettings = {
   checkin: true,
   water: true,
   waterMin: 45,
+  outfit: null,
 };
 
 export const SEDENTARY_CHOICES = [30, 45, 60, 90] as const;
@@ -148,6 +152,7 @@ export function normalizePlaySettings(raw: unknown): PlaySettings {
     checkin: bool('checkin'),
     water: bool('water'),
     waterMin: pickChoice(o.waterMin, WATER_CHOICES, DEFAULT_PLAY_SETTINGS.waterMin),
+    outfit: getFestiveOutfit(typeof o.outfit === 'string' ? o.outfit : null)?.id ?? null,
   };
 }
 

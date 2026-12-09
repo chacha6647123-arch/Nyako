@@ -99,6 +99,17 @@ function render(): void {
   }
 }
 
+/** Full-body festive outfit currently chosen in the gear card (null = none). */
+export function getFestiveOutfitSetting(): string | null {
+  return settings.outfit;
+}
+
+/** Wear (or, when it is already on, take off) a full-body festive outfit. */
+export function toggleFestiveOutfitSetting(id: string): void {
+  settings = { ...settings, outfit: settings.outfit === id ? null : id };
+  commitSettings();
+}
+
 function commitSettings(): void {
   savePlaySettings(settings);
   post({ type: 'settings', settings });

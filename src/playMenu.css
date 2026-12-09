@@ -117,22 +117,34 @@
 }
 .acc-picker-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
 }
 .acc-picker-row > .setting-label {
-  flex: 0 0 4.6em;
-  padding-top: 8px;
+  flex: 0 0 5.2em;
 }
+/* One line per row; extra chips scroll sideways instead of wrapping */
 .acc-picker-chips {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  flex-wrap: nowrap;
   gap: 6px;
   flex: 1;
   min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 4px 3px 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+.acc-picker-chips::-webkit-scrollbar {
+  height: 4px;
+}
+.acc-picker-chips::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 2px;
 }
 .acc-picker-chip {
+  flex: 0 0 auto;
   width: 36px;
   height: 36px;
   padding: 5px;

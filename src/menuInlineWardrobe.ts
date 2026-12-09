@@ -13,6 +13,8 @@ import {
 } from './wardrobeCodec';
 import { renderPlazaAccessorySvg } from './wardrobeThumbSvgs';
 import { onLocaleLoaded, t } from './i18n';
+import { FESTIVE_OUTFITS, renderFestiveOutfitSvg } from './festiveOutfits';
+import { getFestiveOutfitSetting, toggleFestiveOutfitSetting } from './menuPlay';
 import {
   cloneWardrobeData,
   createEmptyLoadout,
@@ -98,42 +100,101 @@ function builtinPickerItem(slot: AccessorySlot, id: string): WardrobeImportedAcc
   };
 }
 
+/** One labelled, sideways-scrolling strip of icon chips. */
+function buildPickerRow(
+  labelKey: string,
+  chips: ReadonlyArray<{ id: string; title: string; svg: string; worn: boolean; onPick: () => void }>,
+): HTMLElement {
+  const rowEl = document.createElement('div');
+  rowEl.className = 'acc-picker-row';
+  const label = document.createElement('span');
+  label.className = 'setting-label';
+  label.textContent = t(labelKey);
+  const strip = document.createElement('div');
+  strip.className = 'acc-picker-chips';
+  strip.dataset.pickerRow = labelKey;
+  strip.setAttribute('role', 'group');
+  strip.setAttribute('aria-label', t(labelKey));
+  for (const chip of chips) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `acc-picker-chip${chip.worn ? ' active' : ''}`;
+    btn.title = chip.title;
+    btn.setAttribute('aria-label', chip.title);
+    btn.setAttribute('aria-pressed', chip.worn ? 'true' : 'false');
+    btn.dataset.builtinAcc = chip.id;
+    btn.innerHTML = chip.svg;
+    btn.addEventListener('click', chip.onPick);
+    strip.appendChild(btn);
+  }
+  // A plain mouse wheel scrolls the strip sideways
+  strip.addEventListener(
+    'wheel',
+    (e) => {
+      if (strip.scrollWidth <= strip.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const before = strip.scrollLeft;
+      strip.scrollLeft += e.deltaY;
+      if (strip.scrollLeft !== before) e.preventDefault();
+    },
+    { passive: false },
+  );
+  rowEl.append(label, strip);
+  return rowEl;
+}
+
 function renderBuiltinPicker(): void {
   if (!builtinPickerEl) return;
   const breed = host?.getCatBreed();
   const active = wardrobe.activeAccessories || createEmptyLoadout();
+  // Rebuilding resets each strip's scroll position, so carry it over
+  const scrolls = new Map<string, number>();
+  builtinPickerEl.querySelectorAll<HTMLElement>('[data-picker-row]').forEach((el) => {
+    scrolls.set(el.dataset.pickerRow || '', el.scrollLeft);
+  });
   builtinPickerEl.textContent = '';
   let anyRow = false;
+  if (isPlazaAccessorySlotSupportedForBreed(breed, 'neck')) {
+    anyRow = true;
+    const worn = getFestiveOutfitSetting();
+    builtinPickerEl.appendChild(
+      buildPickerRow(
+        'acc.row_outfit',
+        FESTIVE_OUTFITS.map((o) => ({
+          id: `outfit:${o.id}`,
+          title: t(`acc.outfit_${o.id}`),
+          svg: renderFestiveOutfitSvg(o.id),
+          worn: worn === o.id,
+          onPick: () => {
+            toggleFestiveOutfitSetting(o.id);
+            renderBuiltinPicker();
+          },
+        })),
+      ),
+    );
+  }
   for (const row of BUILTIN_PICKER_ROWS) {
     if (!isPlazaAccessorySlotSupportedForBreed(breed, row.slot)) continue;
     anyRow = true;
-    const rowEl = document.createElement('div');
-    rowEl.className = 'acc-picker-row';
-    const label = document.createElement('span');
-    label.className = 'setting-label';
-    label.textContent = t(row.labelKey);
-    const chips = document.createElement('div');
-    chips.className = 'acc-picker-chips';
-    chips.setAttribute('role', 'group');
-    chips.setAttribute('aria-label', t(row.labelKey));
     const wornId = row.slot === 'headTop' ? active.headTop : row.slot === 'face' ? active.face : active.neck;
-    for (const id of row.ids) {
-      const def = ACCESSORY_DEFAULTS[id];
-      const worn = wornId === id;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `acc-picker-chip${worn ? ' active' : ''}`;
-      btn.title = t(`acc.${id}`);
-      btn.setAttribute('aria-label', t(`acc.${id}`));
-      btn.setAttribute('aria-pressed', worn ? 'true' : 'false');
-      btn.dataset.builtinAcc = id;
-      btn.innerHTML = renderPlazaAccessorySvg(id, def?.defaultColor, def?.defaultAccent);
-      btn.addEventListener('click', () => void toggleImportedAccessory(builtinPickerItem(row.slot, id)));
-      chips.appendChild(btn);
-    }
-    rowEl.append(label, chips);
-    builtinPickerEl.appendChild(rowEl);
+    builtinPickerEl.appendChild(
+      buildPickerRow(
+        row.labelKey,
+        row.ids.map((id) => {
+          const def = ACCESSORY_DEFAULTS[id];
+          return {
+            id,
+            title: t(`acc.${id}`),
+            svg: renderPlazaAccessorySvg(id, def?.defaultColor, def?.defaultAccent),
+            worn: wornId === id,
+            onPick: () => void toggleImportedAccessory(builtinPickerItem(row.slot, id)),
+          };
+        }),
+      ),
+    );
   }
+  builtinPickerEl.querySelectorAll<HTMLElement>('[data-picker-row]').forEach((el) => {
+    el.scrollLeft = scrolls.get(el.dataset.pickerRow || '') ?? 0;
+  });
   builtinPickerEl.classList.toggle('hidden', !anyRow);
 }
 

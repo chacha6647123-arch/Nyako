@@ -613,7 +613,12 @@
   "acc": {
     "row_head": "头饰",
     "row_face": "脸饰",
-    "row_wear": "衣服围巾",
+    "row_wear": "披肩围巾",
+    "row_outfit": "节日全身装",
+    "outfit_santa": "圣诞老人装",
+    "outfit_tang": "新年唐装",
+    "outfit_pumpkin": "万圣节南瓜装",
+    "outfit_sweetheart": "情人节爱心毛衣",
     "none": "不戴",
     "witch-hat": "星夜小巫师帽",
     "beret": "法式贝雷帽",

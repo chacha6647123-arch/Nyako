@@ -1,4 +1,5 @@
 import { drawWatchTvScreen } from './watchTvScreen';
+import { getFestiveOutfit } from './festiveOutfits';
 import * as THREE from 'three';
 import {
   isNonCatBreedId,
@@ -1917,6 +1918,7 @@ export class KuroCatEngine3D {
   private knitAmt = 0;
   // Watch-together mode: desk put away, the cat lifts a TV overhead with both paws
   private watchTvActive = false;
+  private festiveOutfitId: string | null = null;
   private watchAmt = 0;
   private watchTv: THREE.Group | null = null;
   private watchSparks: THREE.Mesh[] = [];
@@ -5350,6 +5352,15 @@ export class KuroCatEngine3D {
       this.lastCamKey = '';
       this.wakeRendering();
     }
+  }
+
+  /** Full-body festive outfit painted onto the fur (null / unknown id takes it off). */
+  public setFestiveOutfit(id: string | null): void {
+    const next = getFestiveOutfit(id)?.id ?? null;
+    if (next === this.festiveOutfitId) return;
+    this.festiveOutfitId = next;
+    this.furSystem.setOutfit(getFestiveOutfit(next));
+    this.wake();
   }
 
   /** Watch-together mode: hide the desk and let the cat lift a TV overhead with both paws. */
