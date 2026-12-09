@@ -1,6 +1,6 @@
 import { DANCE_BALL_RADIUS, danceBall, danceBody, danceMoveIndex, dancePaw, normalizeDanceStyle, type DanceStyle } from './danceMoves';
 import { drawWatchTvScreen } from './watchTvScreen';
-import { getFestiveOutfit } from './festiveOutfits';
+import { getFestiveOutfit, type FestiveOutfitSpec } from './festiveOutfits';
 import * as THREE from 'three';
 import {
   isNonCatBreedId,
@@ -1920,6 +1920,7 @@ export class KuroCatEngine3D {
   // Watch-together mode: desk put away, the cat lifts a TV overhead with both paws
   private watchTvActive = false;
   private festiveOutfitId: string | null = null;
+  private hoodDecor: THREE.Group | null = null;
   private watchAmt = 0;
   /** How much of the standing pose is the TV lift (the rest is dancing). */
   private tvAmt = 0;
@@ -5387,8 +5388,64 @@ export class KuroCatEngine3D {
     const next = getFestiveOutfit(id)?.id ?? null;
     if (next === this.festiveOutfitId) return;
     this.festiveOutfitId = next;
-    this.furSystem.setOutfit(getFestiveOutfit(next));
+    const spec = getFestiveOutfit(next);
+    this.furSystem.setOutfit(spec);
+    this.rebuildHoodDecor(spec);
     this.wake();
+  }
+
+  /** The topper of a hooded onesie (shark fin, dino spikes, bunny ears), mounted on the head. */
+  private rebuildHoodDecor(spec: FestiveOutfitSpec | null): void {
+    if (this.hoodDecor) {
+      this.hoodDecor.removeFromParent();
+      this.hoodDecor.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.geometry.dispose();
+          (m.material as THREE.Material).dispose();
+        }
+      });
+      this.hoodDecor = null;
+    }
+    if (!spec || !spec.hood || spec.decor === 'none') return;
+    const g = new THREE.Group();
+    const mat = (hex: string) => createHeadsetMaterial(hex, 0.1, 0.2, '#ffffff');
+    if (spec.decor === 'fin') {
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 20), mat(spec.accent));
+      fin.scale.set(0.62, 1, 1.15);
+      fin.position.set(0, 0.56, -0.04);
+      fin.rotation.x = -0.3;
+      g.add(fin);
+    } else if (spec.decor === 'spikes') {
+      const row: Array<[number, number, number, number]> = [
+        [0.46, 0.2, 0.42, 0.9],
+        [0.55, -0.02, -0.05, 1.15],
+        [0.49, -0.25, -0.55, 1.0],
+        [0.33, -0.43, -1.05, 0.85],
+      ];
+      for (const [y, z, tilt, size] of row) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.12 * size, 0.26 * size, 16), mat(spec.accent));
+        spike.scale.set(0.85, 1, 1);
+        spike.position.set(0, y, z);
+        spike.rotation.x = tilt;
+        g.add(spike);
+      }
+    } else if (spec.decor === 'bunny-ears') {
+      for (const sd of [-1, 1] as const) {
+        const ear = new THREE.Group();
+        const outer = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.4, 6, 14), mat(spec.hood));
+        outer.scale.set(1, 1, 0.55);
+        const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.3, 6, 12), mat(spec.accent));
+        inner.scale.set(1, 1, 0.4);
+        inner.position.z = 0.036;
+        ear.add(outer, inner);
+        ear.position.set(sd * 0.2, 0.68, -0.04);
+        ear.rotation.z = -sd * 0.2;
+        g.add(ear);
+      }
+    }
+    this.headMount.add(g);
+    this.hoodDecor = g;
   }
 
   /** Watch-together mode: hide the desk and let the cat lift a TV overhead with both paws. */

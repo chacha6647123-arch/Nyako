@@ -2193,6 +2193,30 @@ export class KuroCatEngine {
       ctx.lineTo(m.x - 14, m.y + 2.5);
       ctx.closePath();
       ctx.fill();
+    } else if (o.style >= 4) {
+      // Animal onesie: pale tummy panel and a soft hem; the bunny adds two pom-poms on strings
+      band(T_HEM - 0.004, 9, o.accent, 4);
+      const tm = at(0.72, 0);
+      ctx.fillStyle = o.trim;
+      ctx.beginPath();
+      ctx.ellipse(tm.x, tm.y, 30, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (o.decor === 'bunny-ears') {
+        for (const sg of [-1, 1]) {
+          const c0 = at(T_TOP, sg * 0.24);
+          const c1 = at(0.55, sg * 0.24);
+          ctx.strokeStyle = o.trim;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(c0.x, c0.y);
+          ctx.lineTo(c1.x, c1.y);
+          ctx.stroke();
+          ctx.fillStyle = o.trim;
+          ctx.beginPath();
+          ctx.arc(c1.x, c1.y + 4, 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     } else {
       band(T_HEM - 0.012, 13, o.trim, 4);
       band(T_TOP + 0.012, 10, o.trim, 4);
@@ -2220,6 +2244,131 @@ export class KuroCatEngine {
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.26)';
     ctx.lineWidth = 1.6;
     ctx.stroke();
+    ctx.restore();
+    if (o.hood) this.drawFestiveHood2D(ctx, o, at);
+  }
+
+  /** Hood of an animal onesie: wraps the head, leaves the face open, and carries the animal's topper. */
+  private drawFestiveHood2D(
+    ctx: CanvasRenderingContext2D,
+    o: FestiveOutfitSpec,
+    at: (t: number, fx: number) => Vec2,
+  ): void {
+    const hood = o.hood ?? o.main;
+    const crown = at(0.12, 0);
+    const face = at(0.235, 0);
+    const neck = at(0.40, 0);
+    const half = at(0.30, 1).x - at(0.30, 0).x;
+    const top = crown.y - 34;
+    const outline = 'rgba(0, 0, 0, 0.26)';
+    ctx.save();
+    ctx.lineJoin = 'round';
+
+    // Toppers that sit behind the hood
+    if (o.decor === 'bunny-ears') {
+      for (const sg of [-1, 1]) {
+        ctx.save();
+        ctx.translate(crown.x + sg * 22, top + 8);
+        ctx.rotate(sg * 0.16);
+        ctx.fillStyle = hood;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(0, -30, 11, 34, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = o.accent;
+        ctx.beginPath();
+        ctx.ellipse(0, -30, 5, 25, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (o.decor === 'fin') {
+      ctx.fillStyle = o.accent;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(crown.x - 15, top + 8);
+      ctx.quadraticCurveTo(crown.x - 2, top - 26, crown.x + 10, top - 30);
+      ctx.quadraticCurveTo(crown.x + 8, top - 6, crown.x + 17, top + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (o.decor === 'spikes') {
+      ctx.fillStyle = o.accent;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1.6;
+      for (const [dx, h] of [[-26, 15], [0, 24], [26, 15]] as const) {
+        ctx.beginPath();
+        ctx.moveTo(crown.x + dx - 11, top + 9 + Math.abs(dx) * 0.22);
+        ctx.lineTo(crown.x + dx, top - h + Math.abs(dx) * 0.22);
+        ctx.lineTo(crown.x + dx + 11, top + 9 + Math.abs(dx) * 0.22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Ear pockets (the cat's own ears go inside)
+    for (const sg of [-1, 1]) {
+      const ex = crown.x + sg * half * 0.62;
+      ctx.fillStyle = o.ear;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(ex - sg * 20, top + 16);
+      ctx.quadraticCurveTo(ex + sg * 2, top - 30, ex + sg * 16, top - 22);
+      ctx.quadraticCurveTo(ex + sg * 24, top + 2, ex + sg * 22, top + 30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Hood shell with the face opening punched out
+    const shell = new Path2D();
+    const rx = half + 9;
+    shell.moveTo(neck.x - half * 0.9, neck.y + 2);
+    shell.bezierCurveTo(face.x - rx - 6, face.y + 26, face.x - rx - 4, top + 26, crown.x - rx * 0.62, top + 4);
+    shell.quadraticCurveTo(crown.x, top - 12, crown.x + rx * 0.62, top + 4);
+    shell.bezierCurveTo(face.x + rx + 4, top + 26, face.x + rx + 6, face.y + 26, neck.x + half * 0.9, neck.y + 2);
+    shell.quadraticCurveTo(neck.x, neck.y + 12, neck.x - half * 0.9, neck.y + 2);
+    shell.closePath();
+    const openRx = half * 0.86;
+    const openRy = 31;
+    const openCy = face.y + 4;
+    const whole = new Path2D(shell);
+    whole.ellipse(face.x, openCy, openRx, openRy, 0, 0, Math.PI * 2);
+    ctx.fillStyle = hood;
+    ctx.fill(whole, 'evenodd');
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.6;
+    ctx.stroke(shell);
+    // Shaded rim around the opening for depth
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(face.x, openCy, openRx + 2, openRy + 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (o.teeth) {
+      // Teeth hanging from the top edge of the opening
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1;
+      const n = 7;
+      for (let i = 0; i < n; i++) {
+        const a0 = Math.PI * (1.14 + (0.72 * i) / n);
+        const a1 = Math.PI * (1.14 + (0.72 * (i + 1)) / n);
+        const am = (a0 + a1) / 2;
+        ctx.beginPath();
+        ctx.moveTo(face.x + Math.cos(a0) * openRx, openCy + Math.sin(a0) * openRy);
+        ctx.lineTo(face.x + Math.cos(am) * openRx * 0.9, openCy + Math.sin(am) * openRy * 0.58);
+        ctx.lineTo(face.x + Math.cos(a1) * openRx, openCy + Math.sin(a1) * openRy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }
 
