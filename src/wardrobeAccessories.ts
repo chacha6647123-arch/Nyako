@@ -646,14 +646,15 @@ function buildHeadTopMeshGroup(
       g.add(puff);
     }
   } else if (id === 'bucket-hat') {
-    g.position.set(0, 0.39, 0.01);
-    g.rotation.set(-0.04, 0, -0.06);
+    // Sits high enough, with a wide enough flare, that the brim clears the head all the way round
+    g.position.set(0, 0.415, 0.01);
+    g.rotation.set(-0.04, 0, -0.04);
 
     const top = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.34, 0.20, 26), mainMat);
     top.position.y = 0.11;
     g.add(top);
 
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.49, 0.12, 28, 1, true), mainMat);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.58, 0.13, 28, 1, true), mainMat);
     brim.material.side = THREE.DoubleSide;
     brim.position.y = -0.02;
     g.add(brim);
@@ -1412,6 +1413,28 @@ export class AccessoryStage3D {
     this.rebuild();
   }
 
+  /** How much higher and wider than the default cat's the live head crown is. */
+  private getCrownFit(): { lift: number; scale: number } {
+    const raw = this.engine as unknown as { radiusAtY?: (y: number) => number };
+    if (typeof raw.radiusAtY !== 'function') return { lift: 0, scale: 1 };
+    const radiusAtY = (y: number): number => raw.radiusAtY!(y);
+    // Height at which the crown narrows to a hat's inner rim
+    const RIM_R = 0.3;
+    let lo = 1.5;
+    let hi = 2.2;
+    for (let i = 0; i < 18; i++) {
+      const mid = (lo + hi) / 2;
+      if (radiusAtY(mid) >= RIM_R) lo = mid;
+      else hi = mid;
+    }
+    const BASE_RIM_Y = 1.954;
+    const BASE_R_AT_186 = 0.53;
+    return {
+      lift: clampNum(lo - BASE_RIM_Y, 0, 0.3),
+      scale: clampNum(radiusAtY(1.86) / BASE_R_AT_186, 1, 1.35),
+    };
+  }
+
   private applyGroupPivotTransform(
     group: THREE.Group,
     anchorX: number,
@@ -1618,6 +1641,12 @@ export class AccessoryStage3D {
         const acc = lo.headTopAccent || meta?.defaultAccent || '#f5c842';
         this.buildHeadTop(lo.headTop, col, acc);
         this.applyGroupPivotTransform(this.headGroup, 0, 0.42, 0, headT, 0.42, 0.42);
+        // Hats are modelled for the default head: on a wider or flatter crown (sculpted cats) lift and
+        // widen them to match, otherwise the head pushes up through the hat
+        const fit = this.getCrownFit();
+        const fs = headT.scale * fit.scale;
+        this.headGroup.position.y = 0.42 * (1 - fs) + headT.y * 0.42 + fit.lift;
+        this.headGroup.scale.setScalar(fs);
       }
     }
 

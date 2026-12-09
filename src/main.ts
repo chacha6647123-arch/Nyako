@@ -4359,7 +4359,14 @@ async function bootstrap(): Promise<void> {
     if (import.meta.env.DEV && !('__TAURI_INTERNALS__' in window)) {
       const q = new URLSearchParams(window.location.search);
       const qCat = q.get('cat')?.trim();
-      if (qCat) settings.catBreed = qCat;
+      if (qCat) {
+        settings.catBreed = qCat;
+        if (!catList.some((c) => c.id === qCat)) {
+          // Preview-only: the desktop backend normally supplies the other built-in cats
+          const extra = (await import('./builtinCats')).BUILTIN_WEB_CATS.find((c) => c.id === qCat);
+          if (extra) catList = [...catList, extra];
+        }
+      }
       settings.renderMode = q.get('mode') === '2d' ? '2d' : '3d';
       await setActiveLocaleAsync(settings.language, resolvedBackendLocale);
       onLocaleLoaded(() => {
