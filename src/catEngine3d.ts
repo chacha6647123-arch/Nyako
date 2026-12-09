@@ -9034,7 +9034,7 @@ export class KuroCatEngine3D {
     const leaning = this.dancePitch > 0.001;
     this.catRoot.rotation.order = leaning ? 'YXZ' : 'XYZ';
     this.catRoot.rotation.x = leaning ? this.dancePitch + this.danceRock : 0;
-    const quad = clamp(this.dancePitch / 1.0, 0, 1);
+    const quad = clamp(this.dancePitch / 1.15, 0, 1);
     if (quad > 0.001) {
       // On all fours the body lies forward from its feet: slide it back so the cat stays centred, and up onto its legs
       const sc = this.catRoot.scale.y;
@@ -9307,7 +9307,7 @@ export class KuroCatEngine3D {
         : 0;
 
     // (on all fours the head lifts back up to look where it is going)
-    this.headRot.pitch = this.sPitch.step(targetPitch, dt) - 1.02 * this.dancePitch - 0.6 * this.danceRock;
+    this.headRot.pitch = this.sPitch.step(targetPitch, dt) - 0.84 * this.dancePitch - 0.6 * this.danceRock + 0.05 * clamp(this.dancePitch, 0, 1) * Math.sin(this.danceRunPhase * 2);
     this.headRot.yaw = this.sYaw.step(targetYaw, dt);
     this.headRot.roll =
       this.sRoll.step(targetRoll, dt) + wakeShake + this.boopShake + dizzyRecoveryShake - 0.14 * clamp(this.danceLean, -1.2, 1.2);
@@ -9934,7 +9934,7 @@ export class KuroCatEngine3D {
           const beside = smoothstep(0.95, 1.25, this.tmpV1.y);
           this.tmpV1.x = sd * Math.max(sd * this.tmpV1.x, 1.16 * beside);
         }
-        const quadPaw = clamp(this.dancePitch / 1.0, 0, 1);
+        const quadPaw = clamp(this.dancePitch / 1.15, 0, 1);
         if (quadPaw > 0.001) {
           // On all fours the front paws walk on the floor too
           this.quadFoot(true, sd, 0.1, this.tmpV2);

@@ -94,7 +94,7 @@ export function danceBody(style: DanceStyle, move: number, beat: number): DanceB
       knee: 0,
       turn: 1.12 * facing,
       stride: (0.2 + 0.16 * chaseGait) * (0.35 + 0.65 * quad),
-      pitch: 1.12 * quad,
+      pitch: 1.3 * quad,
       gallop: chaseGait,
     };
   }

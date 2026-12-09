@@ -1329,7 +1329,7 @@ export class PlayScenesController {
     setChaseHeading(this.strollFace * Math.min(1, this.strollV / (40 * r.scale)));
     setChaseGait(this.strollTrot ? 0.45 : 0);
     // Looking where it is going
-    this.host.getTarget()?.setGazeOverride?.(this.strollFace * 0.5, 0.1);
+    this.host.getTarget()?.setGazeOverride?.(this.strollFace * 0.5, 0.12);
     if (this.strollMoves) this.host.windowMover?.moveTo(Math.round(this.strollX), Math.round(this.strollY));
   }
 
