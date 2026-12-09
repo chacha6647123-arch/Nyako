@@ -38,8 +38,8 @@ export interface PlayTarget {
   triggerStretchDemo?(): void;
   triggerKneadDemo?(): void;
   triggerBoopDemo?(): void;
-  /** Swap the desk for a landscape phone the cat holds up with both paws. */
-  setWatchPhoneActive?(active: boolean): void;
+  /** Put the desk away and let the cat lift a TV overhead with both paws. */
+  setWatchTvActive?(active: boolean): void;
   onKeyDown(vk: number, repeat?: boolean, fromDirectClick?: boolean, synthetic?: boolean): void;
   onKeyUp(vk: number): void;
 }
@@ -627,8 +627,8 @@ export class PlayScenesController {
       this.grassEl = null;
     }
 
-    // The engine itself draws the phone, hides the keyboard and raises both paws
-    this.host.getTarget()?.setWatchPhoneActive?.(this.watching && !busy);
+    // The engine itself draws the TV, hides the keyboard and raises both paws
+    this.host.getTarget()?.setWatchTvActive?.(this.watching && !busy);
 
     const wantNight = this.settings.night && !busy && this.isNight();
     if (wantNight && !this.nightEl) {

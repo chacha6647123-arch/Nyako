@@ -1,4 +1,4 @@
-import { drawWatchPhoneScreen } from './watchPhoneScreen';
+import { drawWatchTvScreen } from './watchTvScreen';
 import * as THREE from 'three';
 import {
   isNonCatBreedId,
@@ -1915,10 +1915,10 @@ export class KuroCatEngine3D {
   private knittingMaxSessionSec = KNITTING_MAX_SESSION_SECONDS;
   private knittingLastEmitMs = 0;
   private knitAmt = 0;
-  // Watch-together mode: desk swapped for a landscape phone held up by both paws
-  private watchPhoneActive = false;
+  // Watch-together mode: desk put away, the cat lifts a TV overhead with both paws
+  private watchTvActive = false;
   private watchAmt = 0;
-  private watchPhone: THREE.Group | null = null;
+  private watchTv: THREE.Group | null = null;
   private watchScreenCtx: CanvasRenderingContext2D | null = null;
   private watchScreenTex: THREE.CanvasTexture | null = null;
   private watchScreenDrawnAt = -1;
@@ -4188,7 +4188,7 @@ export class KuroCatEngine3D {
       this.fxList.some((fx) => fx.kind !== 'z') ||
       (this.sleepAmt > 0.02 && this.sleepAmt < 0.98) ||
       (this.knitAmt > 0.01 && this.knitAmt < 0.96) ||
-      this.watchPhoneActive ||
+      this.watchTvActive ||
       this.watchAmt > 0.01 ||
       this.thinkAmt > 0.02 ||
       this.agentThinking ||
@@ -5352,47 +5352,57 @@ export class KuroCatEngine3D {
     }
   }
 
-  /** Watch-together mode: hide the desk and let the cat hold a landscape phone up with both paws. */
-  public setWatchPhoneActive(active: boolean): void {
+  /** Watch-together mode: hide the desk and let the cat lift a TV overhead with both paws. */
+  public setWatchTvActive(active: boolean): void {
     const next = Boolean(active);
-    if (next === this.watchPhoneActive) return;
-    this.watchPhoneActive = next;
-    if (next) this.ensureWatchPhone();
+    if (next === this.watchTvActive) return;
+    this.watchTvActive = next;
+    if (next) this.ensureWatchTv();
     this.wake();
   }
 
-  private ensureWatchPhone(): THREE.Group {
-    if (this.watchPhone) return this.watchPhone;
-    const W = 0.80;
-    const H = 0.44;
+  private ensureWatchTv(): THREE.Group {
+    if (this.watchTv) return this.watchTv;
+    // Local origin = bottom-centre of the TV frame, so the paws can grip the two little feet below it
+    const W = 2.05;
+    const H = 1.18;
     const group = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(W, H, 0.045),
-      new THREE.MeshBasicMaterial({ color: '#1d2230' }),
-    );
-    group.add(body);
-    const rim = new THREE.Mesh(
-      new THREE.BoxGeometry(W + 0.022, H + 0.022, 0.03),
-      new THREE.MeshBasicMaterial({ color: '#4a5368' }),
-    );
-    rim.position.z = -0.004;
-    group.add(rim);
+    const frameMat = new THREE.MeshBasicMaterial({ color: '#3a3f4a' });
+    const darkMat = new THREE.MeshBasicMaterial({ color: '#191c24' });
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.07), frameMat);
+    frame.position.y = H / 2;
+    group.add(frame);
+    const inner = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.07, H - 0.07), darkMat);
+    inner.position.set(0, H / 2, 0.036);
+    group.add(inner);
     const canvas = document.createElement('canvas');
-    canvas.width = 320;
-    canvas.height = 168;
+    canvas.width = 384;
+    canvas.height = 216;
     this.watchScreenCtx = canvas.getContext('2d');
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     this.watchScreenTex = tex;
     const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(W - 0.07, H - 0.07),
+      new THREE.PlaneGeometry(W - 0.15, H - 0.15),
       new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }),
     );
-    screen.position.z = 0.0235;
+    screen.position.set(0, H / 2, 0.038);
     group.add(screen);
+    const led = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.022), new THREE.MeshBasicMaterial({ color: '#7a8292' }));
+    led.position.set(0, 0.036, 0.04);
+    group.add(led);
+    for (const side of [-1, 1]) {
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.07, 0.16), frameMat);
+      foot.position.set(side * 0.74, -0.075, 0.02);
+      foot.rotation.z = side * 0.22;
+      group.add(foot);
+      const neck = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.06), frameMat);
+      neck.position.set(side * 0.70, -0.03, 0);
+      group.add(neck);
+    }
     group.visible = false;
     this.scene.add(group);
-    this.watchPhone = group;
+    this.watchTv = group;
     return group;
   }
 
@@ -6328,7 +6338,7 @@ export class KuroCatEngine3D {
     this.sPitch.kick(0.75 * impulseScale);
     this.activeCustomAdapter?.onKeyDown?.(keyWorld, paw.side, false);
     this.nameTag3d.onTypingImpulse(paw.side);
-    if (this.showKeyBubbles && !this.watchPhoneActive) {
+    if (this.showKeyBubbles && !this.watchTvActive) {
       this.spawnKeyPopup(k.spec.id, bubble, paw.side);
     }
   }
@@ -7708,7 +7718,7 @@ export class KuroCatEngine3D {
     this.desk.setKeyDown(keyId, true);
     this.sSquash.kick(0.24 * impulseScale);
     this.activeCustomAdapter?.onKeyDown?.(this.desk.keyTopWorld(keyId, this.tmpV2), 1, true);
-    if (this.showKeyBubbles && !this.watchPhoneActive) {
+    if (this.showKeyBubbles && !this.watchTvActive) {
       this.spawnKeyPopup(keyId, bubbleLabel, 1);
     }
     window.setTimeout(() => {
@@ -7810,20 +7820,24 @@ export class KuroCatEngine3D {
     const layoutId = this.desk.getLayoutId();
     const tabletPad = this.desk.isTabletActive() ? 1 : 0;
     const padVisible = this.desk.pad.enabled && !this.desk.isTabletActive() && !this.desk.isGamepadActive();
-    const camKey = `${padVisible ? 1 : 0}|${effAz.toFixed(4)}|${el.toFixed(4)}|${layoutId}|${tabletPad}|${this.camera.aspect.toFixed(4)}|${this.renderScale.toFixed(3)}`;
+    const camKey = `${padVisible ? 1 : 0}|${effAz.toFixed(4)}|${el.toFixed(4)}|${layoutId}|${tabletPad}|${this.camera.aspect.toFixed(4)}|${this.renderScale.toFixed(3)}|${this.watchAmt.toFixed(3)}`;
     if (camKey !== this.lastCamKey) {
       this.lastCamKey = camKey;
       const baseDist = layoutId === '108' ? 9.7 : layoutId === '98' ? 8.95 : 8.1;
       const reqHalfW = (layoutId === '108' ? 1.98 : layoutId === '98' ? 1.79 : 1.56) + tabletPad * 0.12;
       const tanHalfFov = Math.tan((this.camera.fov * Math.PI) / 360);
       const aspectFitDist = reqHalfW / (tanHalfFov * Math.max(0.55, this.camera.aspect));
-      const dist = Math.max(baseDist, aspectFitDist) / Math.max(0.25, this.renderScale);
+      // Watch-together: pull back and tilt up so the TV lifted overhead fits where the desk used to be
+      const watchFrame = smoothstep(0, 1, this.watchAmt);
+      const dist = (Math.max(baseDist, aspectFitDist) / Math.max(0.25, this.renderScale)) * (1 + 0.20 * watchFrame);
+      const lookAt = this.tmpV1.copy(this.camAnchor);
+      lookAt.y += 0.74 * watchFrame;
       this.camera.position.set(
-        this.camAnchor.x + Math.sin(effAz) * Math.cos(el) * dist,
-        this.camAnchor.y + Math.sin(el) * dist,
-        this.camAnchor.z + Math.cos(effAz) * Math.cos(el) * dist,
+        lookAt.x + Math.sin(effAz) * Math.cos(el) * dist,
+        lookAt.y + Math.sin(el) * dist,
+        lookAt.z + Math.cos(effAz) * Math.cos(el) * dist,
       );
-      this.camera.lookAt(this.camAnchor);
+      this.camera.lookAt(lookAt);
       // Extend the image on the left for the Magic Trackpad without moving the viewpoint.
       // Preserve desktopStage's extended right-hand frustum whenever a handover stage is open.
       if (!this.stageViewActive) {
@@ -8340,32 +8354,30 @@ export class KuroCatEngine3D {
     const typingMotionAtten = (syntheticTyping ? 0.42 : 1.0) * this.getSmallStageAtten();
     const gamepadHolding =
       this.desk.isGamepadActive() && !this.asleep && !this.privacyMode && scruff < 0.12 && peek < 0.25;
-    // Watch-together: the phone pops up between the paws in place of the keyboard
+    // Watch-together: the desk is put away and a TV rises overhead, gripped by both paws
     const watchHolding =
-      this.watchPhoneActive && !this.asleep && !this.privacyMode && !this.treatActive && scruff < 0.12 && peek < 0.25;
+      this.watchTvActive && !this.asleep && !this.privacyMode && !this.treatActive && scruff < 0.12 && peek < 0.25;
     this.watchAmt += ((watchHolding ? 1 : 0) - this.watchAmt) * approach(watchHolding ? 9 : 16, dt);
     if (this.watchAmt < 0.003 && !watchHolding) this.watchAmt = 0;
-    if (this.watchPhone) {
-      const phone = this.watchPhone;
-      phone.visible = this.watchAmt > 0.02;
-      if (phone.visible) {
+    if (this.watchTv) {
+      const tv = this.watchTv;
+      tv.visible = this.watchAmt > 0.02;
+      if (tv.visible) {
         const lift = smoothstep(0, 1, this.watchAmt);
-        const bob = Math.sin(t * 1.7) * 0.012;
+        const bob = Math.sin(t * 1.7) * 0.014;
         const standing = isNaiwaStanding ? 0.30 : 0;
-        const py = mix(0.24, 0.80, lift) + standing + bob + deskHopY;
-        const pz = this.homePos.z + 0.98 + (isNaiwaStanding ? 0.06 : 0);
-        phone.position.set(this.homePos.x, py, pz);
-        phone.rotation.set(-0.16, 0, Math.sin(t * 0.9) * 0.02);
-        phone.scale.setScalar(mix(0.35, 1, lift));
-        phone.updateMatrixWorld(true);
-        this.watchGripL.set(-0.43, -0.03, 0.03).applyMatrix4(phone.matrixWorld);
-        this.watchGripR.set(0.43, -0.03, 0.03).applyMatrix4(phone.matrixWorld);
+        tv.position.set(this.homePos.x, mix(0.9, 2.12, lift) + standing + bob, this.homePos.z + 0.30);
+        tv.rotation.set(0.10, 0, Math.sin(t * 0.9) * 0.018);
+        tv.scale.setScalar(mix(0.2, 1, lift));
+        tv.updateMatrixWorld(true);
+        this.watchGripL.set(-0.74, -0.16, 0.06).applyMatrix4(tv.matrixWorld);
+        this.watchGripR.set(0.74, -0.16, 0.06).applyMatrix4(tv.matrixWorld);
         if (this.watchScreenCtx && this.watchScreenTex && Math.abs(t - this.watchScreenDrawnAt) > 0.066) {
           this.watchScreenDrawnAt = t;
           const c = this.watchScreenCtx;
           c.save();
-          c.translate(160, 84);
-          drawWatchPhoneScreen(c, 320, 168, t);
+          c.translate(192, 108);
+          drawWatchTvScreen(c, 384, 216, t);
           c.restore();
           this.watchScreenTex.needsUpdate = true;
         }
@@ -9274,7 +9286,7 @@ export class KuroCatEngine3D {
       }
 
       if (activeForWatch) {
-        // Both paws clasp the short ends of the raised landscape phone
+        // Both paws reach straight up to grip the two feet of the overhead TV
         paw.pos.lerp(isLeft ? this.watchGripL : this.watchGripR, approach(18, dt));
         paw.spring.x.copy(paw.pos);
         paw.spring.v.set(0, 0, 0);

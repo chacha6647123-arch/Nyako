@@ -1,9 +1,9 @@
 /**
- * Tiny looping "show" painted on the phone the cat holds up in watch-together mode.
+ * Tiny looping "show" painted on the TV the cat lifts overhead in watch-together mode.
  * Shared by the 2D canvas engine and the 3D engine (as a CanvasTexture).
  * Draws a `sw` x `sh` picture centred on the current origin; `t` is seconds.
  */
-export function drawWatchPhoneScreen(
+export function drawWatchTvScreen(
   ctx: CanvasRenderingContext2D,
   sw: number,
   sh: number,
