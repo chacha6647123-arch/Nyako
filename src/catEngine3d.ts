@@ -1921,6 +1921,8 @@ export class KuroCatEngine3D {
   private watchTvActive = false;
   private festiveOutfitId: string | null = null;
   private hoodDecor: THREE.Group | null = null;
+  /** Tall hood toppers (fin, spikes, long ears): tucked away while a TV is held overhead. */
+  private hoodToppers: THREE.Object3D[] = [];
   private watchAmt = 0;
   /** How much of the standing pose is the TV lift (the rest is dancing). */
   private tvAmt = 0;
@@ -5409,6 +5411,7 @@ export class KuroCatEngine3D {
         }
       });
       this.hoodDecor = null;
+      this.hoodToppers = [];
     }
     if (!spec || !spec.hood) return;
     const g = new THREE.Group();
@@ -5554,6 +5557,7 @@ export class KuroCatEngine3D {
       fin.position.set(0, CY + RY + 0.14, CZ - 0.02);
       fin.rotation.x = -0.38;
       g.add(fin);
+      this.hoodToppers.push(fin);
       for (const sd of [-1, 1] as const) {
         dot('#1b1f2a', 0.055, sd * 0.4, 0.73, 0.6);
         const side = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.3, 16), mat(spec.accent));
@@ -5579,6 +5583,7 @@ export class KuroCatEngine3D {
         spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
         spike.rotateY(Math.PI / 4);
         g.add(spike);
+        if (y > 0.3) this.hoodToppers.push(spike);
       }
       for (const sd of [-1, 1] as const) {
         dot('#1b1f2a', 0.055, sd * 0.4, 0.74, 0.6);
@@ -5597,6 +5602,7 @@ export class KuroCatEngine3D {
         ear.position.set(sd * 0.5, CY + RY + 0.04, CZ);
         ear.rotation.z = -sd * 0.75;
         g.add(ear);
+        this.hoodToppers.push(ear);
         dot('#3a2a33', 0.04, sd * 0.2, 0.75, 0.6);
         dot(spec.accent, 0.075, sd * 0.42, 0.68, 0.25);
       }
@@ -9746,6 +9752,11 @@ export class KuroCatEngine3D {
       if (activeForDance) {
         const sd = isLeft ? -1 : 1;
         dancePaw(this.danceStyle, danceMove, danceBeat, sd, this.tmpV1);
+        if (this.hoodDecor && this.tmpV1.z < 0.8) {
+          // A hood makes the head much wider: keep raised paws out past its sides
+          const beside = smoothstep(0.95, 1.25, this.tmpV1.y);
+          this.tmpV1.x = sd * Math.max(sd * this.tmpV1.x, 1.16 * beside);
+        }
         this.tmpV1.applyMatrix4(this.catRoot.matrixWorld);
         paw.pos.lerp(this.tmpV1, approach(13, dt));
         paw.spring.x.copy(paw.pos);
@@ -10035,6 +10046,7 @@ export class KuroCatEngine3D {
       );
       arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72).add(this.tmpArmOff);
 
+      for (const topper of this.hoodToppers) topper.visible = this.tvAmt < 0.3;
       if (this.tvAmt > 0.01 || this.danceAmt > 0.01) {
         // Paws overhead (TV or dancing): bow the elbows out and forward so the arms clear the head, its
         // glasses and headset however the cat sways underneath
@@ -10044,6 +10056,11 @@ export class KuroCatEngine3D {
         arm.c1.z += 0.10 * bow;
         arm.c2.x += arm.s * 0.30 * bow;
         arm.c2.z += 0.06 * bow;
+        if (this.hoodDecor) {
+          // ...and further still around a hood
+          arm.c1.x += arm.s * 0.26 * bow;
+          arm.c2.x += arm.s * 0.30 * bow;
+        }
       }
 
       if (peek > 0.004) {
