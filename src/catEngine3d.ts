@@ -9440,11 +9440,11 @@ export class KuroCatEngine3D {
         const sway = this.danceSway;
         if (danceMove === 0) {
           // Both paws overhead, waving side to side together
-          this.tmpV1.set(sd * 0.60 + 0.26 * sway, 1.80 + 0.07 * Math.cos(Math.PI * 2 * danceBeat), 0.30);
+          this.tmpV1.set(sd * 1.0 + 0.16 * sway, 2.08 + 0.07 * Math.cos(Math.PI * 2 * danceBeat), 0.34);
         } else if (danceMove === 1) {
           // Disco: one paw points up while the other swings down, swapping every beat
           const up = 0.5 + 0.5 * Math.tanh(2.6 * sway) * sd;
-          this.tmpV1.set(sd * mix(0.82, 0.74, up), mix(0.92, 1.92, up), mix(0.44, 0.28, up));
+          this.tmpV1.set(sd * mix(0.82, 1.02, up), mix(0.92, 2.08, up), mix(0.44, 0.34, up));
         } else {
           // Twirl with both paws stretched out
           this.tmpV1.set(sd * 0.96, 1.36 + 0.06 * sway * sd, 0.14);
@@ -9738,10 +9738,11 @@ export class KuroCatEngine3D {
       );
       arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72).add(this.tmpArmOff);
 
-      if (this.tvAmt > 0.01) {
-        // Lifting the TV: bow the elbows out and forward so the arms clear the head, its glasses and
-        // headset however the cat sways underneath
-        const bow = smoothstep(0, 1, this.tvAmt);
+      if (this.tvAmt > 0.01 || this.danceAmt > 0.01) {
+        // Paws overhead (TV or dancing): bow the elbows out and forward so the arms clear the head, its
+        // glasses and headset however the cat sways underneath
+        const raised = smoothstep(0.25, 0.75, arm.hand.y - arm.shoulder.y);
+        const bow = Math.max(smoothstep(0, 1, this.tvAmt), smoothstep(0, 1, this.danceAmt) * raised);
         arm.c1.x += arm.s * 0.34 * bow;
         arm.c1.z += 0.10 * bow;
         arm.c2.x += arm.s * 0.30 * bow;
