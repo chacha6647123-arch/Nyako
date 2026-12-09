@@ -1,3 +1,9 @@
+# Nyako
+
+Nyako 是基于开源项目 [KuroCat](https://github.com/qianyiai/KuroCat)（MIT 许可，© 2026 KuroCat Contributors）修改的版本，与 KuroCat 官方无关。原项目的许可声明保留在 LICENSE 文件中。
+
+---
+
 <div align="center">
   <img src="docs/kurocat-icon.png" alt="KuroCat" width="64" height="64" />
   <h1>KuroCat — 开源 3D 桌面打字小黑猫 &amp; AI 伴侣</h1>

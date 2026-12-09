@@ -1113,12 +1113,12 @@ fn collect_leveldb_dirs_for_profile_roots(roots: &[PathBuf]) -> Vec<PathBuf> {
 fn legacy_webview2_leveldb_dirs() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        roots.push(local_app_data.join("com.kurocat.pet").join("EBWebView"));
-        roots.push(local_app_data.join("com.kurocat.pet").join("EBWebView-Admin"));
+        roots.push(local_app_data.join("com.nyako.pet").join("EBWebView"));
+        roots.push(local_app_data.join("com.nyako.pet").join("EBWebView-Admin"));
         roots.push(local_app_data.join("KuroCat").join("EBWebView-Win7"));
     }
     if let Some(roaming_app_data) = std::env::var_os("APPDATA").map(PathBuf::from) {
-        roots.push(roaming_app_data.join("com.kurocat.pet").join("EBWebView"));
+        roots.push(roaming_app_data.join("com.nyako.pet").join("EBWebView"));
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(exe_dir) = exe.parent() {

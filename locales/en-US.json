@@ -5,7 +5,7 @@
     "code": "en-US"
   },
   "menu": {
-    "header": "🐈‍⬛ KuroCat",
+    "header": "🐈‍⬛ Nyako",
     "close_title": "Close menu (Esc)",
     "tab_appearance": "🐱 Pet & Looks",
     "tab_system": "⚙️ Keys · OBS · Sys",
@@ -177,7 +177,7 @@
     "live_chroma_green": "Green",
     "live_chroma_magenta": "Pink",
     "live_hide_pet": "Live Only (Hide Desktop Cat)",
-    "live_guide_hint": "Window Capture \"KuroCat Live\" (use Win10/WGC if black) + Chroma Key. If your app lacks window chroma key (e.g. Douyin Live Companion), use OBS Virtual Camera.",
+    "live_guide_hint": "Window Capture \"Nyako Live\" (use Win10/WGC if black) + Chroma Key. If your app lacks window chroma key (e.g. Douyin Live Companion), use OBS Virtual Camera.",
     "toggle_mcp": "Enable MCP Server",
     "copy_mcp": "Copy MCP Config",
     "mcp_hint": "AI Pets",
@@ -335,10 +335,10 @@
     "btn_details_collapse": "Hide"
   },
   "tray": {
-    "tooltip": "KuroCat",
-    "tooltip_admin": "KuroCat (Admin · Game Input Ready)",
+    "tooltip": "Nyako",
+    "tooltip_admin": "Nyako (Admin · Game Input Ready)",
     "open_menu": "Open Settings Panel",
-    "toggle_show": "Show / Hide KuroCat",
+    "toggle_show": "Show / Hide Nyako",
     "pause_guard": "Pause Hooks & Hide (Anti-Cheat Safe)",
     "admin_ready": "✓ Running as Administrator",
     "admin_restart": "Restart as Administrator (For Games)",
@@ -366,7 +366,7 @@
     "obs_toggle": "Enable OBS Source (127.0.0.1:{port})",
     "obs_hide_pet": "OBS Only (Hide Desktop Pet)",
     "obs_open_browser": "Preview OBS Source in Browser",
-    "live_capture_toggle": "Open Live Capture Window (KuroCat Live)",
+    "live_capture_toggle": "Open Live Capture Window (Nyako Live)",
     "live_hide_pet": "Live Window Only (Hide Desktop Cat)",
     "obs_eye_anchor_menu": "OBS / Live Eye Anchor",
     "breed_menu": "Pet Skin",
@@ -400,7 +400,7 @@
     "fps_60": "Always 60 FPS (No Auto-Eco)",
     "fps_30": "Eco 30 FPS (Lower CPU/GPU)",
     "reset_pos": "Reset to Bottom-Right",
-    "desktop_shortcut": "Create Desktop Shortcut (KuroCat)",
+    "desktop_shortcut": "Create Desktop Shortcut (Nyako)",
     "mac_input_menu": "Input Hooks & Permissions",
     "mac_reset_perms": "Reset Permissions & Re-authorize (After Upgrade)",
     "mac_reconnect": "Reconnect Input Hooks (Karabiner Fix)",
@@ -410,7 +410,7 @@
     "check_update": "Check for Updates (v{ver})",
     "interact_menu": "Companion",
     "system_menu": "Preferences",
-    "quit": "Quit KuroCat",
+    "quit": "Quit Nyako",
     "feed_treat": "🐟 Feed Cat Treat"
   },
   "fishing": {

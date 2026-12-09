@@ -607,7 +607,7 @@ function formatHeaderCatName(cat: CatSkinConfig): string {
     cat.emoji && displayName.startsWith(cat.emoji)
       ? displayName.slice(cat.emoji.length).trimStart()
       : displayName;
-  return `${emoji} KuroCat · ${bareName}`;
+  return `${emoji} Nyako · ${bareName}`;
 }
 
 function switchTab(nextTab: MenuTabId): void {
@@ -2355,7 +2355,7 @@ async function bootstrap(): Promise<void> {
           const url =
             cachedUpdateInfo?.changelogUrl ||
             cachedUpdateInfo?.releaseUrl ||
-            'https://github.com/qianyiai/KuroCat/releases/latest';
+            'https://github.com/chacha6647123-arch/Nyako/releases/latest';
           void invoke('open_release_page', { url });
           closeMenu();
           break;

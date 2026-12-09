@@ -5431,7 +5431,7 @@ fn open_release_page(url: Option<String>) {
     let safe = if is_allowed_release_url(candidate) {
         candidate.trim()
     } else {
-        "https://github.com/qianyiai/KuroCat/releases/latest"
+        "https://github.com/chacha6647123-arch/Nyako/releases/latest"
     };
     updater::open_url_in_browser(safe);
 }
@@ -9802,7 +9802,7 @@ fn win_elevated_webview2_user_data_folder(
     exe_dir: &std::path::Path,
 ) -> std::path::PathBuf {
     local_app_data
-        .map(|base| base.join("com.kurocat.pet").join("EBWebView-Admin"))
+        .map(|base| base.join("com.nyako.pet").join("EBWebView-Admin"))
         .unwrap_or_else(|| exe_dir.join("WebView2Data-Admin"))
 }
 
@@ -12543,7 +12543,7 @@ mod side_menu_layout_tests {
         let isolated = super::win_elevated_webview2_user_data_folder(Some(local), exe_dir);
         assert_eq!(
             isolated,
-            std::path::PathBuf::from(r"C:\Users\alice\AppData\Local\com.kurocat.pet\EBWebView-Admin")
+            std::path::PathBuf::from(r"C:\Users\alice\AppData\Local\com.nyako.pet\EBWebView-Admin")
         );
         let fallback = super::win_elevated_webview2_user_data_folder(None, exe_dir);
         assert_eq!(

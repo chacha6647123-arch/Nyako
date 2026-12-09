@@ -354,7 +354,7 @@ function getSlotLabelAndMeta(slot: AccessoryTabSlot): { name: string; def?: Acce
   if (slot !== 'headset' && a.communitySlotMeta?.[slot]) {
     return { name: a.communitySlotMeta[slot]?.name || `${SLOT_LABELS[slot]}社区饰品`, isCustom: true };
   }
-  if (slot === 'headset') return { name: 'KuroCat 电竞耳机', isCustom: false };
+  if (slot === 'headset') return { name: 'Nyako 电竞耳机', isCustom: false };
   const id = slot === 'headTop' ? a.headTop : slot === 'face' ? a.face : a.neck;
   const def = id ? ACCESSORY_DEFAULTS[id] : undefined;
   return { name: def?.name || id || SLOT_LABELS[slot], def, isCustom: false };

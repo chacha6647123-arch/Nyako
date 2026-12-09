@@ -899,7 +899,7 @@ async function persistLiveChromaColor(nextColor: LiveChromaColor): Promise<void>
 
 function setupLiveModeUI(): void {
   if (!isLiveMode) return;
-  document.title = 'KuroCat Live';
+  document.title = 'Nyako Live';
   document.body.classList.add('live-mode');
   liveToolbarEl?.classList.remove('hidden');
 

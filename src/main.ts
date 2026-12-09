@@ -3043,7 +3043,7 @@ function formatHeaderCatName(cat: CatSkinConfig): string {
     cat.emoji && displayName.startsWith(cat.emoji)
       ? displayName.slice(cat.emoji.length).trimStart()
       : displayName;
-  return `${emoji} KuroCat ${bareName}`;
+  return `${emoji} Nyako ${bareName}`;
 }
 
 function renderBreedPills(): void {
@@ -3795,7 +3795,7 @@ async function createDesktopShortcut(): Promise<void> {
       hint.textContent = t('menu.created_hint');
       hint.classList.add('copied');
       setTimeout(() => {
-        hint.textContent = 'KuroCat';
+        hint.textContent = 'Nyako';
         hint.classList.remove('copied');
       }, 1800);
     }
@@ -3896,7 +3896,7 @@ function openUpdateChangelogUrl(): void {
   const url =
     latestUpdateInfo?.changelogUrl ||
     latestUpdateInfo?.releaseUrl ||
-    'https://github.com/qianyiai/KuroCat/releases/latest';
+    'https://github.com/chacha6647123-arch/Nyako/releases/latest';
   if (isTauriRuntime) {
     void invoke('open_release_page', { url });
   } else {

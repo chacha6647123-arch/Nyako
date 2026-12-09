@@ -4,10 +4,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 
+// Nyako: only check this fork's own GitHub releases; the upstream KuroCat mirrors are not used.
+#[allow(dead_code)]
 const OFFICIAL_API_LATEST: &str = "https://kurocat.org/releases/latest.json";
+#[allow(dead_code)]
 const QIANYI_API_LATEST: &str = "https://qianyi.one/kurocat/releases/latest.json";
-const REPO_API_LATEST: &str = "https://api.github.com/repos/qianyiai/KuroCat/releases/latest";
-const REPO_RELEASES_PAGE: &str = "https://github.com/qianyiai/KuroCat/releases/latest";
+const MIRROR_LATEST_URLS: [&str; 0] = [];
+const REPO_API_LATEST: &str = "https://api.github.com/repos/chacha6647123-arch/Nyako/releases/latest";
+const REPO_RELEASES_PAGE: &str = "https://github.com/chacha6647123-arch/Nyako/releases/latest";
 const FIRST_RUN_MARKER_FILE: &str = ".first-run-pending";
 
 const BG_UPDATE_INITIAL_DELAY_SECS: u64 = 8;
@@ -1133,7 +1137,7 @@ fn fetch_latest_release_json() -> Result<String, String> {
     } else {
         Some("Accept: application/json\r\nCache-Control: no-cache\r\n")
     };
-    for url in [OFFICIAL_API_LATEST, QIANYI_API_LATEST] {
+    for url in MIRROR_LATEST_URLS {
         let req_url = build_mirror_latest_url(url, is_first);
         if let Ok(text) = fetch_json_from_url(&req_url, hdrs, 8_000) {
             if serde_json::from_str::<GhRelease>(&text).is_ok() {
@@ -1210,7 +1214,7 @@ fn fetch_json_from_url(
 fn fetch_latest_release_json() -> Result<String, String> {
     // Primary: official kurocat.org CDN mirror (zero GitHub API rate limit, fresh no-cache check)
     let is_first = has_pending_first_run();
-    for url in [OFFICIAL_API_LATEST, QIANYI_API_LATEST] {
+    for url in MIRROR_LATEST_URLS {
         let req_url = build_mirror_latest_url(url, is_first);
         if let Ok(text) = fetch_json_from_url(&req_url, "Accept: application/json", "5", "9", is_first) {
             if serde_json::from_str::<GhRelease>(&text).is_ok() {
@@ -1479,7 +1483,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     let asset_name = info
         .asset_name
         .as_deref()
-        .unwrap_or("KuroCat-macos-universal.app.tar.gz");
+        .unwrap_or("Nyako-macos-universal.app.tar.gz");
 
     if !asset_name.to_ascii_lowercase().ends_with(".tar.gz") {
         open_url_in_browser(url);
@@ -1487,7 +1491,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     }
 
     let app_bundle = find_current_macos_app_bundle()
-        .unwrap_or_else(|| PathBuf::from("/Applications/KuroCat.app"));
+        .unwrap_or_else(|| PathBuf::from("/Applications/Nyako.app"));
 
     emit_progress(
         app,
@@ -1596,8 +1600,8 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
            /usr/bin/xattr -dr com.apple.quarantine '{dst}' 2>/dev/null || true; \
            REQ=$(/usr/bin/codesign -d -r- '{dst}' 2>&1 || true); \
            if printf '%s' \"$REQ\" | /usr/bin/grep -q 'cdhash' && ! printf '%s' \"$REQ\" | /usr/bin/grep -q 'anchor apple'; then \
-             /usr/bin/tccutil reset Accessibility com.kurocat.pet >/dev/null 2>&1 || true; \
-             /usr/bin/tccutil reset ListenEvent com.kurocat.pet >/dev/null 2>&1 || true; \
+             /usr/bin/tccutil reset Accessibility com.nyako.pet >/dev/null 2>&1 || true; \
+             /usr/bin/tccutil reset ListenEvent com.nyako.pet >/dev/null 2>&1 || true; \
              sleep 0.2; \
            fi; \
            /usr/bin/open -n '{dst}' --args --wait-pid {pid}; \

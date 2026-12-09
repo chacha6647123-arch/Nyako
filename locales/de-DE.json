@@ -5,7 +5,7 @@
     "code": "de-DE"
   },
   "menu": {
-    "header": "🐈‍⬛ KuroCat",
+    "header": "🐈‍⬛ Nyako",
     "close_title": "Menü schließen (Esc)",
     "tab_appearance": "🐱 Katze & Stil",
     "tab_system": "⚙️ Tasten · OBS · Sys",
@@ -177,7 +177,7 @@
     "live_chroma_green": "Grün",
     "live_chroma_magenta": "Pink",
     "live_hide_pet": "Nur Live (Desktop-Katze ausblenden)",
-    "live_guide_hint": "Fensteraufnahme \"KuroCat Live\" (bei Schwarzbild Win10/WGC wählen) + Chroma Key. Fehlt Fenster-Chroma-Key, OBS Virtuelle Kamera nutzen.",
+    "live_guide_hint": "Fensteraufnahme \"Nyako Live\" (bei Schwarzbild Win10/WGC wählen) + Chroma Key. Fehlt Fenster-Chroma-Key, OBS Virtuelle Kamera nutzen.",
     "toggle_mcp": "MCP-Server aktivieren",
     "copy_mcp": "MCP-Konfig kopieren",
     "mcp_hint": "KI-Haustiere",
@@ -335,10 +335,10 @@
     "btn_details_collapse": "Weniger"
   },
   "tray": {
-    "tooltip": "KuroCat",
-    "tooltip_admin": "KuroCat (Admin · Spieleingabe bereit)",
+    "tooltip": "Nyako",
+    "tooltip_admin": "Nyako (Admin · Spieleingabe bereit)",
     "open_menu": "Einstellungsfenster öffnen",
-    "toggle_show": "KuroCat ein-/ausblenden",
+    "toggle_show": "Nyako ein-/ausblenden",
     "pause_guard": "Hooks pausieren & ausblenden (Anti-Cheat)",
     "admin_ready": "✓ Läuft als Administrator",
     "admin_restart": "Als Administrator neu starten (Spiele)",
@@ -366,7 +366,7 @@
     "obs_toggle": "OBS-Quelle aktivieren (127.0.0.1:{port})",
     "obs_hide_pet": "Nur OBS (Desktop-Katze ausblenden)",
     "obs_open_browser": "OBS-Quelle im Browser testen",
-    "live_capture_toggle": "Live-Aufnahmefenster öffnen (KuroCat Live)",
+    "live_capture_toggle": "Live-Aufnahmefenster öffnen (Nyako Live)",
     "live_hide_pet": "Nur Live-Fenster (Desktop-Katze ausblenden)",
     "obs_eye_anchor_menu": "OBS / Live Blickanker",
     "breed_menu": "Aussehen",
@@ -400,7 +400,7 @@
     "fps_60": "Immer 60 FPS (Ohne Auto-Eco)",
     "fps_30": "Eco 30 FPS (Weniger CPU/GPU)",
     "reset_pos": "Nach unten rechts zurücksetzen",
-    "desktop_shortcut": "Desktop-Verknüpfung erstellen (KuroCat)",
+    "desktop_shortcut": "Desktop-Verknüpfung erstellen (Nyako)",
     "mac_input_menu": "Eingabehooks & Berechtigungen",
     "mac_reset_perms": "Berechtigungen zurücksetzen & neu freigeben",
     "mac_reconnect": "Eingabehooks neu verbinden (Karabiner-Fix)",
@@ -410,7 +410,7 @@
     "check_update": "Nach Updates suchen (v{ver})",
     "interact_menu": "Begleiter",
     "system_menu": "Einstellungen",
-    "quit": "KuroCat beenden",
+    "quit": "Nyako beenden",
     "feed_treat": "🐟 Katzen-Snack füttern"
   },
   "fishing": {
