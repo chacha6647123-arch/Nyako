@@ -1358,7 +1358,7 @@ export class AccessoryStage3D {
     const liveR = typeof raw.radiusAtY === 'function' ? raw.radiusAtY(y0) : baseR;
     const swell = 1 + bellySwell * smoothstepNum(1.30, 0.65, y0) * smoothstepNum(0.0, 0.25, y0);
     // Extra hem clearance while nodding: the chest bulges forward under the lowered chin
-    const s = (liveR / Math.max(0.05, baseR)) * swell * (draped ? 1 + 0.16 * nod : 1);
+    const s = (liveR / Math.max(0.05, baseR)) * swell * (draped ? 1.07 + 0.16 * nod : 1);
     const nt = getSlotTransform(this.currentLoadout, 'neck');
     this.neckGroup.position.x += nt.x * 0.30;
     this.neckGroup.position.y += nt.y * 0.28;
@@ -1384,6 +1384,9 @@ export class AccessoryStage3D {
     hsGroup.updateMatrixWorld(true);
   }
 
+  /** Told whenever a cape-like neck piece is put on or taken off (it covers the outfit's collar). */
+  public onDrapedNeckChange: ((draped: boolean) => void) | null = null;
+
   public apply(loadout: AccessoryLoadout): void {
     const mountChanged = this.syncCustomAdapterMount(true);
     const cm = this.getCollarMetrics();
@@ -1395,6 +1398,7 @@ export class AccessoryStage3D {
     this.lastAppliedSig = nextSig;
     this.currentLoadout = cloneWardrobeData(loadout);
     this.rebuild();
+    this.onDrapedNeckChange?.(DRAPED_NECK_IDS.has(this.currentLoadout.neck ?? ''));
   }
 
   public refreshFit(): void {

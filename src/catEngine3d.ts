@@ -5392,6 +5392,12 @@ export class KuroCatEngine3D {
     }
   }
 
+  /** A cape is worn over the outfit: hide the outfit's own collar so it cannot poke through. */
+  public setOutfitCollarHidden(hidden: boolean): void {
+    this.furSystem.setOutfitCollarHidden(hidden);
+    this.wake();
+  }
+
   /** Full-body festive outfit painted onto the fur (null / unknown id takes it off). */
   public setFestiveOutfit(id: string | null): void {
     const next = getFestiveOutfit(id)?.id ?? null;

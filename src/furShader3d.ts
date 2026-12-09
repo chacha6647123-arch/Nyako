@@ -545,6 +545,7 @@ export class FurShaderSystem {
       // Full-body festive outfit painted over torso + sleeves (0 = off)
       uOutfit: { value: 0 },
       uOutfitStyle: { value: 0 },
+      uOutfitNoCollar: { value: 0 },
       uOutfitMain: { value: new THREE.Color('#d42a2a') },
       uOutfitTrim: { value: new THREE.Color('#ffffff') },
       uOutfitAcc: { value: new THREE.Color('#f5c842') },
@@ -552,6 +553,11 @@ export class FurShaderSystem {
   }
 
   /** Dress the cat in a full-body outfit (null takes it off). */
+  /** Drop the outfit's contrast collar band while a cape covers the neck. */
+  public setOutfitCollarHidden(hidden: boolean): void {
+    this.uniforms.uOutfitNoCollar.value = hidden ? 1 : 0;
+  }
+
   public setOutfit(spec: { style: number; main: string; trim: string; accent: string } | null): void {
     this.uniforms.uOutfit.value = spec ? 1 : 0;
     if (!spec) return;
@@ -693,7 +699,7 @@ export class FurShaderSystem {
       uniform vec3 uFur, uLight, uDark, uPatchA, uPatchB, uPoint, uInner, uPawColor, uEarOuter, uEarTip, uArmColor, uTailBase, uTailTip;
       uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uInnerAmt, uShade, uIsDarkFur, uEarOuterAmt, uEarTipAmt, uEarInnerStyle, uArmColorAmt, uTailBaseAmt, uTailTipAmt, uTailStripes, uTailGradient;
       uniform float uPlushAmt, uPlushSilver, uPlushGhost, uPlushBelly;
-      uniform float uOutfit, uOutfitStyle;
+      uniform float uOutfit, uOutfitStyle, uOutfitNoCollar;
       uniform vec3 uOutfitMain, uOutfitTrim, uOutfitAcc;
       uniform int uSpotCount;
       uniform vec4 uSpotPos[${MAX_CUSTOM_SPOTS}];
@@ -1090,7 +1096,8 @@ export class FurShaderSystem {
             float oFront = smoothstep(0.0, 0.10, p.z);
             float oAng = atan(p.x, p.z);
             float hemBand = 1.0 - smoothstep(0.285, 0.30, p.y);
-            float colBand = smoothstep(1.165, 1.18, p.y);
+            // (no contrast collar under a cape: its fur would speckle through the cape's neckline)
+            float colBand = smoothstep(1.165, 1.18, p.y) * (1.0 - uOutfitNoCollar);
             if (uOutfitStyle < 0.5) {
               // Santa suit
               float placket = (1.0 - smoothstep(0.045, 0.056, abs(p.x))) * oFront;
@@ -1340,7 +1347,7 @@ export class FurShaderSystem {
         uniform vec4 uBend;
         uniform vec3 uHeadRot;
       #endif
-      uniform float uPlushAmt;
+      uniform float uPlushAmt, uOutfit;
       uniform float uPlushShellThickness;
       uniform float uShellFrac;
       varying vec3 vRest;
@@ -1366,6 +1373,8 @@ export class FurShaderSystem {
           fluffMask *= (1.0 - eyeClear * frontFace * hZone * 0.94);
           // Keep desk base clean
           fluffMask *= smoothstep(0.01, 0.09, rest.y);
+          // Clothes are not furry: no fuzz halo over a full-body outfit (it would also poke through capes)
+          fluffMask *= 1.0 - uOutfit * smoothstep(0.14, 0.19, rest.y) * (1.0 - smoothstep(1.27, 1.33, rest.y));
         #else
           // Ear shell: fluffy outer edge & base, clear inner ear scoop
           float earInnerClear = (1.0 - smoothstep(0.05, 0.14, abs(rest.x))) * smoothstep(0.04, 0.10, rest.y) * smoothstep(0.0, 0.05, rest.z);
