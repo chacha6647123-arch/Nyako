@@ -6632,6 +6632,20 @@ export class KuroCatEngine3D {
     };
   }
 
+  /**
+   * Renders one frame and reads it back as a transparent PNG data URL (souvenir photo).
+   * WebGL clears the drawing buffer after compositing, so the read must follow the render synchronously.
+   */
+  public capturePngDataUrl(): string | null {
+    if (this.disposed || this.isContextLost()) return null;
+    try {
+      this.renderer.render(this.scene, this.camera);
+      return this.canvas.toDataURL('image/png');
+    } catch {
+      return null;
+    }
+  }
+
   // ---- External 3D Fishing Mode Hook & Permanent 1% Golden Crown ----
 
   public setExternalRenderHook(hook: ((dt: number) => void) | null): void {

@@ -1,4 +1,5 @@
 import './pet.css';
+import { PlayScenesController } from './playScenes';
 import type { PadPoint } from './trackpad';
 import { syncDeskOptions } from './deskOptions';
 import { invoke } from '@tauri-apps/api/core';
@@ -1235,12 +1236,14 @@ function cleanupTreatModeDesktop(stopEngines: boolean): void {
 function handleTreatEngineUpdate(source: '2d' | '3d', st: TreatStatusSnapshot): void {
   if (source === '2d' && st.fedCount > lastTreatFedCount2d) {
     lastTreatFedCount2d = st.fedCount;
+    playScenes?.onCareEvent(2);
     if (!st.autoDemo) {
       void invoke('record_treat_fed', { flavor: st.flavor }).catch(() => {});
       onDesktopTreatFinished(st.flavor);
     }
   } else if (source === '3d' && st.fedCount > lastTreatFedCount3d) {
     lastTreatFedCount3d = st.fedCount;
+    playScenes?.onCareEvent(2);
     if (!st.autoDemo) {
       void invoke('record_treat_fed', { flavor: st.flavor }).catch(() => {});
       onDesktopTreatFinished(st.flavor);
@@ -2363,6 +2366,48 @@ const agentCompanion = new AgentCompanionController({
   isTypingBlocked: () => Boolean(fishingSnapshot.active || fishingController?.isActive() || treatModeActive),
   onLayoutChange: () => scheduleAgentBubbleLayout(),
 });
+
+// Fun interaction scenes (typing combo, reminders, mini-games, affinity...) layered over the pet stage.
+const playScenes = petStageEl
+  ? new PlayScenesController({
+      stageEl: petStageEl,
+      getTarget: () => (active3d && engine3d ? engine3d : engine),
+      is3D: () => Boolean(active3d && engine3d),
+      getCanvas: () => (active3d && engine3d ? canvas3d : canvas),
+      hitZone: (x, y) =>
+        active3d && engine3d
+          ? engine3d.hitTestCatZoneAtClientPoint(x, y)
+          : engine?.hitTestCatZoneAtClientPoint(x, y) ?? null,
+      say: (text, ttlMs) =>
+        // An opaque session id plus the generic 'AI' source renders the bubble without a session label
+        agentCompanion.handleEvent({ kind: 'bubble', session: 'task-0000cafe', source: 'AI', text, ttlMs }),
+      isBusy: () =>
+        privacyActive ||
+        gameActive ||
+        displaySleeping ||
+        tailPickerOpen ||
+        treatModeActive ||
+        Boolean(fishingSnapshot.active || fishingController?.isActive()),
+      meow: (kind, delaySec) => catAudio.playMeow(kind, delaySec),
+      sfx: (kind) => {
+        if (kind === 'swat') catAudio.playTreatSwat();
+        else if (kind === 'win') catAudio.playTreatFinish();
+        else if (kind === 'shutter') catAudio.playShutter();
+        else catAudio.playAgentNotice('waiting');
+      },
+      capturePhoto: () => {
+        try {
+          return active3d && engine3d ? engine3d.capturePngDataUrl() : canvas.toDataURL('image/png');
+        } catch {
+          return null;
+        }
+      },
+      domInputFallback: !isTauriRuntime,
+    })
+  : null;
+if (import.meta.env.DEV) {
+  (window as unknown as { __playScenes?: PlayScenesController | null }).__playScenes = playScenes;
+}
 
 window.addEventListener('resize', () => {
   // Gate canvas resize & bubble layout while native headroom frame change is in-flight;
@@ -4842,6 +4887,7 @@ async function bootstrap(): Promise<void> {
     const now = performance.now();
     if (now - lastCatTapAt < 140) return;
     lastCatTapAt = now;
+    if (playScenes?.onCatTap()) return;
     const hitTag =
       active3d && engine3d
         ? engine3d.hitTestNameTagAtClientPoint(clientX, clientY)
@@ -4908,6 +4954,7 @@ async function bootstrap(): Promise<void> {
           break;
         }
         agentCompanion.notifyRealUserInput();
+        playScenes?.onKeyDown(p.vk, Boolean(p.repeat));
         if (treatModeActive && p.vk === 27) {
           cleanupTreatModeDesktop(true);
           break;
@@ -4957,6 +5004,7 @@ async function bootstrap(): Promise<void> {
         if (moveNow - lastAgentMouseInputAt >= 180) {
           lastAgentMouseInputAt = moveNow;
           agentCompanion.notifyRealUserInput();
+          playScenes?.onUserActivity();
         }
         if (canvas.classList.contains('pet-dragging') || canvas3d.classList.contains('pet-dragging')) {
           const hasPx = Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -4990,6 +5038,7 @@ async function bootstrap(): Promise<void> {
           break;
         }
         agentCompanion.notifyRealUserInput();
+        playScenes?.onUserActivity();
         if (
           p.button === 'left' &&
           hitTestClickableKey(lastPointerClientX, lastPointerClientY, altOverride) !== null
@@ -5335,6 +5384,13 @@ async function bootstrap(): Promise<void> {
     const altChanged = nextAltOverride !== prevAltOverride;
     altOverride = nextAltOverride;
     setHoverFadeState(nextHoverFade, nextAltOverride);
+
+    if (playScenes) {
+      const playRect = (active3d && engine3d ? canvas3d : canvas).getBoundingClientRect();
+      if (playRect.width >= 4 && playRect.height >= 4) {
+        playScenes.onCursor(playRect.left + c.relX * playRect.width, playRect.top + c.relY * playRect.height);
+      }
+    }
 
     let handledInside = false;
     if (c.insideWindow && !nextHoverFade) {

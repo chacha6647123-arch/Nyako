@@ -1,0 +1,358 @@
+/* Overlay for the play scenes. Sizes follow the stage so the props scale with the pet. */
+.play-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 6;
+  font-size: clamp(9px, 3.4vmin, 22px);
+  font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.play-layer > * {
+  position: absolute;
+}
+
+/* Typing combo */
+.play-combo {
+  right: 6%;
+  top: 34%;
+  padding: 0.18em 0.6em;
+  border-radius: 999px;
+  background: rgba(22, 24, 30, 0.82);
+  color: #fff7d6;
+  font-weight: 800;
+  font-size: 0.95em;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  transform-origin: 100% 50%;
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+.play-combo[data-tier='1'] { color: #ffd166; }
+.play-combo[data-tier='2'] { color: #ff9f43; box-shadow: 0 0 0.6em rgba(255, 159, 67, 0.55); }
+.play-combo[data-tier='3'] { color: #ff5d5d; box-shadow: 0 0 0.9em rgba(255, 93, 93, 0.7); font-size: 1.1em; }
+.play-combo.is-pop { animation: play-pop 0.16s ease-out; }
+.play-combo.is-out { opacity: 0; transform: translateY(-0.6em) scale(0.9); }
+
+@keyframes play-pop {
+  0% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+
+/* Particle burst */
+.play-spark {
+  font-size: 0.9em;
+  transform: translate(-50%, -50%);
+  animation: play-spark 0.8s ease-out forwards;
+}
+@keyframes play-spark {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.6); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, -20px))) scale(1.15); }
+}
+
+/* Sedentary / water reminder badge, pinned to the cat's body so it can be tapped */
+.play-alert {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1em;
+  transform: translate(-50%, -50%);
+  padding: 0.35em 0.7em;
+  border: 0;
+  border-radius: 0.9em;
+  background: rgba(22, 24, 30, 0.86);
+  color: #fff;
+  font: inherit;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  animation: play-bob 1.1s ease-in-out infinite;
+}
+.play-alert-icon { font-size: 1.7em; line-height: 1.1; }
+.play-alert-text { font-size: 0.68em; opacity: 0.92; }
+.play-alert-water { box-shadow: 0 0 0 0.14em rgba(86, 180, 255, 0.75); }
+.play-alert-sedentary { box-shadow: 0 0 0 0.14em rgba(201, 245, 59, 0.75); }
+
+@keyframes play-bob {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); }
+  50% { transform: translate(-50%, -58%) scale(1.06); }
+}
+
+/* Sneaky snack */
+.play-snack {
+  font-size: 1.35em;
+  transform: translate(-50%, -40%);
+  animation: play-nibble 0.5s ease-in-out infinite;
+}
+@keyframes play-nibble {
+  0%, 100% { transform: translate(-50%, -40%) rotate(-10deg); }
+  50% { transform: translate(-50%, -52%) rotate(8deg); }
+}
+
+/* Nightcap */
+.play-nightcap {
+  transition: left 0.5s ease, top 0.5s ease;
+  transform: rotate(-9deg);
+  transform-origin: 30% 100%;
+  filter: drop-shadow(0 0.1em 0.12em rgba(0, 0, 0, 0.3));
+}
+.play-nightcap svg { display: block; width: 100%; height: auto; }
+.play-nightcap.is-floating { opacity: 0.9; }
+.play-nightcap-zz {
+  position: absolute;
+  right: -18%;
+  top: -34%;
+  color: #b9c4ff;
+  font-weight: 800;
+  font-size: 0.8em;
+  animation: play-zz 2.4s ease-in-out infinite;
+}
+@keyframes play-zz {
+  0% { opacity: 0; transform: translate(0, 0.4em) scale(0.7); }
+  40% { opacity: 1; }
+  100% { opacity: 0; transform: translate(0.5em, -0.7em) scale(1.15); }
+}
+
+/* Cat grass */
+.play-grass {
+  left: 3%;
+  top: 44%;
+  width: 11%;
+  min-width: 20px;
+  max-width: 64px;
+}
+.play-grass svg { display: block; width: 100%; height: auto; overflow: visible; }
+.play-grass-blades {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: scaleY(var(--grow, 0.12));
+  transition: transform 0.35s ease;
+}
+.play-grass.is-ready .play-grass-blades { animation: play-sway 0.9s ease-in-out infinite; }
+.play-grass.is-eaten .play-grass-blades { transition: transform 1.7s ease-in; transform: scaleY(0.05); }
+.play-grass.is-eaten { animation: play-shake 0.22s linear infinite; }
+.play-grass-meter {
+  display: block;
+  height: 2px;
+  margin-top: 2px;
+  border-radius: 2px;
+  background: rgba(22, 24, 30, 0.35);
+  overflow: hidden;
+}
+.play-grass-meter > span {
+  display: block;
+  height: 100%;
+  width: var(--fill, 0%);
+  background: #8be36f;
+}
+@keyframes play-sway {
+  0%, 100% { transform: scaleY(var(--grow, 1)) skewX(-5deg); }
+  50% { transform: scaleY(var(--grow, 1)) skewX(5deg); }
+}
+@keyframes play-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-1.5px); }
+  75% { transform: translateX(1.5px); }
+}
+
+/* Daily gift */
+.play-gift {
+  pointer-events: auto;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: 2.4em;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 0.08em 0.12em rgba(0, 0, 0, 0.35));
+  animation: play-gift-hop 0.9s ease-in-out infinite;
+}
+.play-gift.is-open { animation: play-gift-open 0.42s ease-out forwards; }
+@keyframes play-gift-hop {
+  0%, 100% { transform: translate(-50%, -50%) rotate(-6deg); }
+  50% { transform: translate(-50%, -64%) rotate(6deg); }
+}
+@keyframes play-gift-open {
+  0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -70%) scale(1.7); opacity: 0; }
+}
+
+.play-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.12em;
+  transform: translate(-50%, -50%);
+  padding: 0.5em 0.8em;
+  border-radius: 0.9em;
+  background: rgba(22, 24, 30, 0.9);
+  color: #fff;
+  white-space: nowrap;
+  animation: play-card 4.2s ease forwards;
+}
+.play-card-big { font-size: 2em; line-height: 1.1; }
+.play-card-line { font-size: 0.66em; }
+@keyframes play-card {
+  0% { opacity: 0; transform: translate(-50%, -40%) scale(0.8); }
+  8%, 88% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -62%) scale(0.96); }
+}
+
+/* Photo flash */
+.play-flash {
+  inset: 0;
+  background: #fff;
+  animation: play-flash 0.42s ease-out forwards;
+}
+@keyframes play-flash {
+  0% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
+/* Mini-game HUD */
+.play-hud {
+  left: 50%;
+  top: 2%;
+  transform: translateX(-50%);
+  padding: 0.16em 0.7em;
+  border-radius: 999px;
+  background: rgba(22, 24, 30, 0.84);
+  color: #c9f53b;
+  font-weight: 700;
+  font-size: 0.78em;
+  white-space: nowrap;
+}
+
+/* Feather teaser: positioned by transform from the top-left corner */
+.play-wand {
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+.play-wand-stick {
+  position: absolute;
+  left: -1.5px;
+  top: 0;
+  width: 3px;
+  height: 3.6em;
+  background: linear-gradient(#f3d9a8, #b98445);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+  transform-origin: 50% 0;
+  transform: rotate(-24deg);
+}
+.play-wand-feather {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2em;
+  height: 2em;
+  transform: translate(-50%, -78%);
+  transform-origin: 50% 95%;
+  filter: drop-shadow(0 0.06em 0.1em rgba(0, 0, 0, 0.35));
+  animation: play-feather 0.35s ease-in-out infinite;
+}
+@keyframes play-feather {
+  0%, 100% { transform: translate(-50%, -78%) rotate(-16deg); }
+  50% { transform: translate(-50%, -78%) rotate(16deg); }
+}
+
+/* Yarn ball: positioned by transform from the top-left corner */
+.play-yarn {
+  left: 0;
+  top: 0;
+  line-height: 1;
+  will-change: transform;
+}
+
+/* Rock paper scissors */
+.play-rps {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3em;
+  transform: translate(-50%, -50%);
+  padding: 0.4em 0.5em;
+  border-radius: 0.9em;
+  background: rgba(22, 24, 30, 0.88);
+  color: #fff;
+}
+.play-rps-result { font-size: 0.7em; white-space: nowrap; }
+.play-rps-row { display: flex; gap: 0.3em; }
+.play-rps-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  position: relative;
+  width: 2.1em;
+  height: 2.1em;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 1em;
+  padding: 0;
+}
+.play-rps-btn:hover { background: rgba(201, 245, 59, 0.28); }
+.play-rps-emoji { font-size: 1.15em; line-height: 1; }
+.play-rps-key {
+  position: absolute;
+  right: -0.15em;
+  bottom: -0.2em;
+  min-width: 1.2em;
+  border-radius: 0.5em;
+  background: #c9f53b;
+  color: #16181e;
+  font-size: 0.48em;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+/* Rhythm typing */
+.play-hitline {
+  left: 6%;
+  right: 6%;
+  top: 56%;
+  height: max(3px, 0.16em);
+  margin-top: 0.95em;
+  border-radius: 2px;
+  background: rgba(201, 245, 59, 0.75);
+  box-shadow: 0 0 0.5em rgba(201, 245, 59, 0.6);
+}
+.play-note {
+  top: 0;
+  width: 1.9em;
+  height: 1.9em;
+  border-radius: 0.45em;
+  background: rgba(22, 24, 30, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+  font-weight: 800;
+  line-height: 1.9em;
+  text-align: center;
+  will-change: transform;
+}
+.play-note.is-perfect { background: #c9f53b; color: #16181e; opacity: 0; transition: opacity 0.28s ease; }
+.play-note.is-good { background: #7ad7ff; color: #16181e; opacity: 0; transition: opacity 0.28s ease; }
+.play-note.is-miss { background: #ff5d5d; opacity: 0; transition: opacity 0.3s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .play-alert,
+  .play-snack,
+  .play-gift,
+  .play-wand-feather,
+  .play-grass.is-ready .play-grass-blades,
+  .play-nightcap-zz {
+    animation: none;
+  }
+}
+
+/* Dark panels need an edge to stay readable on a black cat */
+.play-combo,
+.play-card,
+.play-rps,
+.play-hud {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
+}

@@ -1626,6 +1626,118 @@ class CatAudio {
     }
   }
 
+  /**
+   * Synthesized kitty meow ("mya~ow"): a pitch glide through two formant band-passes.
+   * `call` is the longer attention-seeking meow used by reminders; `chirp` is a short happy one.
+   */
+  public playMeow(kind: 'call' | 'chirp' = 'call', delaySec = 0): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const out = this.getMasterOutput(ctx);
+      const t0 = ctx.currentTime + 0.01 + Math.max(0, delaySec);
+      const dur = kind === 'call' ? 0.62 : 0.26;
+      const jitter = 0.94 + Math.random() * 0.12;
+      const f0 = (kind === 'call' ? 610 : 700) * jitter;
+
+      const voice = ctx.createOscillator();
+      voice.type = 'sawtooth';
+      voice.frequency.setValueAtTime(f0, t0);
+      voice.frequency.exponentialRampToValueAtTime(f0 * 1.42, t0 + dur * 0.28);
+      voice.frequency.exponentialRampToValueAtTime(f0 * (kind === 'call' ? 0.78 : 1.18), t0 + dur);
+
+      const vibrato = ctx.createOscillator();
+      const vibratoGain = ctx.createGain();
+      vibrato.type = 'sine';
+      vibrato.frequency.setValueAtTime(6.5, t0);
+      vibratoGain.gain.setValueAtTime(kind === 'call' ? 9 : 4, t0);
+      vibrato.connect(vibratoGain);
+      vibratoGain.connect(voice.frequency);
+
+      // "m-ya-ow": the first formant opens up and closes again, which is what makes it read as a meow
+      const formantA = ctx.createBiquadFilter();
+      formantA.type = 'bandpass';
+      formantA.Q.setValueAtTime(5, t0);
+      formantA.frequency.setValueAtTime(780, t0);
+      formantA.frequency.exponentialRampToValueAtTime(1650, t0 + dur * 0.32);
+      formantA.frequency.exponentialRampToValueAtTime(820, t0 + dur);
+      const formantB = ctx.createBiquadFilter();
+      formantB.type = 'bandpass';
+      formantB.Q.setValueAtTime(7, t0);
+      formantB.frequency.setValueAtTime(2700, t0);
+      formantB.frequency.exponentialRampToValueAtTime(3300, t0 + dur * 0.32);
+      formantB.frequency.exponentialRampToValueAtTime(2300, t0 + dur);
+      const formantBGain = ctx.createGain();
+      formantBGain.gain.setValueAtTime(0.45, t0);
+
+      const env = ctx.createGain();
+      const peak = kind === 'call' ? 0.34 : 0.24;
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(peak, t0 + dur * 0.22);
+      env.gain.setValueAtTime(peak, t0 + dur * 0.5);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      voice.connect(formantA);
+      voice.connect(formantB);
+      formantA.connect(env);
+      formantB.connect(formantBGain);
+      formantBGain.connect(env);
+      env.connect(out);
+      voice.start(t0);
+      vibrato.start(t0);
+      voice.stop(t0 + dur + 0.03);
+      vibrato.stop(t0 + dur + 0.03);
+      voice.onended = () => {
+        try {
+          voice.disconnect();
+          vibrato.disconnect();
+          vibratoGain.disconnect();
+          formantA.disconnect();
+          formantB.disconnect();
+          formantBGain.disconnect();
+          env.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  /** Short camera-shutter click for the souvenir photo. */
+  public playShutter(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const out = this.getMasterOutput(ctx);
+      const t0 = ctx.currentTime + 0.01;
+      for (const delay of [0, 0.07]) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(delay === 0 ? 1900 : 1300, t0 + delay);
+        g.gain.setValueAtTime(0.0001, t0 + delay);
+        g.gain.linearRampToValueAtTime(0.05, t0 + delay + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + delay + 0.035);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(t0 + delay);
+        osc.stop(t0 + delay + 0.05);
+        osc.onended = () => {
+          try {
+            osc.disconnect();
+            g.disconnect();
+          } catch {
+            // ignore
+          }
+        };
+      }
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
   private scheduleHandoverCall(
     ctx: AudioContext,
     species: 'cat' | 'other',

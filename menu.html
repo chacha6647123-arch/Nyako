@@ -746,6 +746,118 @@
             </div>
           </section>
 
+          <!-- Card: Fun scenes (mini-games, reminders, affinity) -->
+          <section class="menu-card collapsible-section is-collapsed" id="play-card">
+            <button class="card-head section-collapse-head" id="btn-play-collapse" type="button" aria-expanded="false">
+              <span class="card-title-group">
+                <span class="card-title" data-i18n="play.menu_title">趣味场景</span>
+                <span class="section-summary-pill" id="play-summary-pill">💛</span>
+              </span>
+              <span class="card-head-right">
+                <svg class="section-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6"></path>
+                </svg>
+              </span>
+            </button>
+            <div class="section-collapse-body">
+              <div class="play-affinity">
+                <div class="play-affinity-head">
+                  <span class="setting-label" data-i18n="play.menu_affinity">亲密度</span>
+                  <span class="play-affinity-level" id="play-affinity-level"></span>
+                </div>
+                <div class="play-affinity-bar"><span id="play-affinity-fill"></span></div>
+                <div class="play-records" id="play-records"></div>
+              </div>
+
+              <div class="inline-sub-label" data-i18n="play.menu_games">小游戏</div>
+              <div class="emotion-grid" role="group" aria-label="Mini-games">
+                <button class="emotion-btn" data-play-action="teaser" type="button">
+                  <span aria-hidden="true">🪶</span>
+                  <span data-i18n="play.menu_teaser">逗猫棒</span>
+                </button>
+                <button class="emotion-btn" data-play-action="yarn" type="button">
+                  <span aria-hidden="true">🧶</span>
+                  <span data-i18n="play.menu_yarn">毛线球</span>
+                </button>
+                <button class="emotion-btn" data-play-action="rps" type="button">
+                  <span aria-hidden="true">✊</span>
+                  <span data-i18n="play.menu_rps">猜拳</span>
+                </button>
+                <button class="emotion-btn" data-play-action="rhythm" type="button">
+                  <span aria-hidden="true">🎵</span>
+                  <span data-i18n="play.menu_rhythm">节奏打字</span>
+                </button>
+                <button class="emotion-btn" data-play-action="photo" type="button">
+                  <span aria-hidden="true">📸</span>
+                  <span data-i18n="play.menu_photo">拍照</span>
+                </button>
+                <button class="emotion-btn" data-play-action="stop" type="button">
+                  <span aria-hidden="true">⏹</span>
+                  <span data-i18n="play.menu_stop">停止</span>
+                </button>
+              </div>
+
+              <div class="play-photo hidden" id="play-photo">
+                <img id="play-photo-img" alt="" />
+                <div class="play-photo-actions">
+                  <button class="seg-btn" id="btn-play-photo-copy" type="button" data-i18n="play.menu_photo_copy">复制图片</button>
+                  <a class="seg-btn" id="btn-play-photo-save" data-i18n="play.menu_photo_save">保存</a>
+                </div>
+                <div class="wardrobe-status-msg hidden" id="play-photo-status" role="status"></div>
+              </div>
+
+              <div class="inline-sub-label" data-i18n="play.menu_auto">自动场景</div>
+              <button class="toggle-row sub-toggle-row" data-play-toggle="water" type="button" role="switch" aria-checked="false">
+                <span class="toggle-label-wrap">
+                  <span class="toggle-label" data-i18n="play.menu_water">喝水提醒</span>
+                </span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+              <div class="seg-control seg-4 play-minute-seg" data-play-seg="water" role="group"><button class="seg-btn" data-play-water="30" type="button">30</button><button class="seg-btn" data-play-water="45" type="button">45</button><button class="seg-btn" data-play-water="60" type="button">60</button><button class="seg-btn" data-play-water="90" type="button">90</button></div>
+              <button class="seg-btn play-test-btn" id="btn-play-water-test" type="button" data-i18n="play.menu_water_test">试一下</button>
+              <button class="toggle-row sub-toggle-row" data-play-toggle="sedentary" type="button" role="switch" aria-checked="false">
+                <span class="toggle-label-wrap">
+                  <span class="toggle-label" data-i18n="play.menu_sedentary">久坐提醒</span>
+                </span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+              <div class="seg-control seg-4 play-minute-seg" data-play-seg="sedentary" role="group"><button class="seg-btn" data-play-sedentary="30" type="button">30</button><button class="seg-btn" data-play-sedentary="45" type="button">45</button><button class="seg-btn" data-play-sedentary="60" type="button">60</button><button class="seg-btn" data-play-sedentary="90" type="button">90</button></div>
+              <button class="toggle-row sub-toggle-row" data-play-toggle="combo" type="button" role="switch" aria-checked="false">
+                <span class="toggle-label-wrap">
+                  <span class="toggle-label" data-i18n="play.menu_combo">打字连击</span>
+                </span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+              <button class="toggle-row sub-toggle-row" data-play-toggle="slack" type="button" role="switch" aria-checked="false">
+                <span class="toggle-label-wrap">
+                  <span class="toggle-label" data-i18n="play.menu_slack">摸鱼侦查</span>
+                </span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+              <button class="toggle-row sub-toggle-row" data-play-toggle="night" type="button" role="switch" aria-checked="false">
+                <span class="toggle-label-wrap">
+                  <span class="toggle-label" data-i18n="play.menu_night">深夜模式</span>
+                </span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+              <button class="toggle-row sub-toggle-row" data-play-toggle="grass" type="button" role="switch" aria-checked="false">
+                <span class="toggle-label-wrap">
+                  <span class="toggle-label" data-i18n="play.menu_grass">种猫草</span>
+                </span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+              <button class="toggle-row sub-toggle-row" data-play-toggle="checkin" type="button" role="switch" aria-checked="false">
+                <span class="toggle-label-wrap">
+                  <span class="toggle-label" data-i18n="play.menu_checkin">每日礼物</span>
+                </span>
+                <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+              </button>
+
+              <div class="inline-sub-label" data-i18n="play.menu_stickers">贴纸收藏</div>
+              <div class="play-stickers" id="play-stickers"></div>
+            </div>
+          </section>
+
           <!-- Card 3: Quick Expressions (Collapsible, default collapsed) -->
           <section class="menu-card collapsible-section is-collapsed" id="emotions-card" data-collapse-card="emotions">
             <button
