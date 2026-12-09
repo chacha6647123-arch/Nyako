@@ -18,6 +18,8 @@ export interface PlaySettings {
   slack: boolean;
   night: boolean;
   grass: boolean;
+  /** Wander around the screen on all fours when nothing is going on. */
+  stroll: boolean;
   checkin: boolean;
   water: boolean;
   waterMin: number;
@@ -32,6 +34,7 @@ export const DEFAULT_PLAY_SETTINGS: PlaySettings = {
   slack: true,
   night: true,
   grass: true,
+  stroll: true,
   checkin: true,
   water: true,
   waterMin: 45,
@@ -81,7 +84,7 @@ export const DEFAULT_PLAY_STATE: PlayState = {
   tapPoints: 0,
 };
 
-export type PlayAction = 'teaser' | 'yarn' | 'rps' | 'rhythm' | 'watch' | 'dance' | 'chase' | 'photo' | 'stop' | 'water-test';
+export type PlayAction = 'teaser' | 'yarn' | 'rps' | 'rhythm' | 'watch' | 'dance' | 'photo' | 'stop' | 'water-test' | 'stroll-test';
 
 export type PlayMessage =
   | { type: 'cmd'; action: PlayAction }
@@ -149,6 +152,7 @@ export function normalizePlaySettings(raw: unknown): PlaySettings {
     slack: bool('slack'),
     night: bool('night'),
     grass: bool('grass'),
+    stroll: bool('stroll'),
     checkin: bool('checkin'),
     water: bool('water'),
     waterMin: pickChoice(o.waterMin, WATER_CHOICES, DEFAULT_PLAY_SETTINGS.waterMin),

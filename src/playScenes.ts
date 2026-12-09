@@ -30,7 +30,8 @@ import {
 
 /** One dance: every routine loops its eight-beat (four-second) moves. */
 const DANCE_MS = 24_000;
-const CHASE_MS = 20_000;
+/** Idle strolls: how long the user must have been away from the keyboard and mouse first. */
+const STROLL_IDLE_MS = 12_000;
 
 /** Where the pet window is and how far it may roam, in physical screen pixels. */
 export interface WindowRoam {
@@ -215,26 +216,22 @@ export class PlayScenesController {
   private nextWatchReactAt = 0;
   // Dancing
   private dancing = false;
-  // Fish chase: the pet window itself runs around the screen after a fish
-  private chasing = false;
-  private chasePhase: 'run' | 'caught' | 'home' = 'run';
-  private chaseRaf = 0;
-  private chaseRoam: WindowRoam = { x: 0, y: 0, minX: 0, minY: 0, maxX: 0, maxY: 0, scale: 1 };
-  private chaseMoves = false;
-  private chaseX = 0;
-  private chaseY = 0;
-  private chaseVX = 0;
-  private chaseVY = 0;
-  private chaseWayX = 0;
-  private chaseWayY = 0;
-  private chaseEndAt = 0;
-  private chasePhaseAt = 0;
-  private chaseLastAt = 0;
-  private chaseFishEl: HTMLElement | null = null;
-  /** Which side of the cat the fish is flopping on (-1 left, 1 right). */
-  private chaseSide = 1;
-  /** Where the fish really is, -1 left of the cat .. 1 right; it swings over the top when it doubles back. */
-  private chaseFishU = 1;
+  // Idle stroll: the pet window itself wanders around the screen, the cat walking on all fours
+  private strolling = false;
+  private strollRaf = 0;
+  private strollRoam: WindowRoam = { x: 0, y: 0, minX: 0, minY: 0, maxX: 0, maxY: 0, scale: 1 };
+  private strollMoves = false;
+  private strollX = 0;
+  private strollY = 0;
+  private strollV = 0;
+  private strollWayX = 0;
+  private strollWayY = 0;
+  private strollLegs = 0;
+  private strollTrot = false;
+  private strollLastAt = 0;
+  /** Which way the cat faces, eased so it turns round instead of flipping: -1 left .. 1 right. */
+  private strollFace = 0;
+  private nextStrollAt = performance.now() + 30_000 + Math.random() * 40_000;
   private danceEndAt = 0;
   private nextDanceNoteAt = 0;
   /** Which routine is playing; every new dance moves on to the next one. */
@@ -310,6 +307,8 @@ export class PlayScenesController {
       return;
     }
     if (isModifierVk(vk)) return;
+    // Typing again: no more wandering off
+    this.endStroll();
     if (this.settings.combo && !this.watching && !this.dancing && !this.host.isBusy()) this.comboKey();
     if (this.settings.grass && !this.host.isBusy()) this.grassKey();
     this.nightKey();
@@ -369,9 +368,9 @@ export class PlayScenesController {
       return true;
     }
     if (this.game === 'rps') return true;
-    if (this.chasing) {
-      // A tap calls the cat back home
-      this.endChase(false);
+    if (this.strolling) {
+      // A tap stops the cat where it is
+      this.endStroll();
       return true;
     }
     if (this.dancing) {
@@ -431,22 +430,15 @@ export class PlayScenesController {
       this.stopGame(true);
       if (this.watching) this.toggleWatch();
       if (this.dancing) this.stopDance(false);
-      if (this.chasing) this.endChase(false);
+      this.endStroll();
       return;
     }
-    if (action === 'chase') {
-      if (this.chasing) {
-        this.endChase(false);
-        return;
-      }
-      if (this.host.isBusy()) {
-        this.say(t('play.busy'), 4000, true);
-        return;
-      }
-      this.startChase();
+    if (action === 'stroll-test') {
+      if (this.strolling) this.endStroll();
+      else this.startStroll();
       return;
     }
-    if (this.chasing) this.endChase(false);
+    this.endStroll();
     if (action === 'watch') {
       if (!this.watching && this.host.isBusy()) {
         this.say(t('play.busy'), 4000, true);
@@ -694,6 +686,7 @@ export class PlayScenesController {
     this.watchTick(now);
     this.danceTick(now);
     this.nightTick(now, idleMs);
+    this.strollTick(now, idleMs);
     this.affectionTick(now, active);
     this.checkDailyGift();
   }
@@ -743,8 +736,8 @@ export class PlayScenesController {
     // The engine itself draws the TV, hides the keyboard and raises both paws
     this.host.getTarget()?.setWatchTvActive?.(this.watching && !busy);
     this.host.getTarget()?.setDanceActive?.(
-      (this.dancing || this.chasing) && !busy,
-      this.chasing ? CHASE_STYLE : Math.max(0, this.danceStyle),
+      (this.dancing || this.strolling) && !busy,
+      this.strolling ? CHASE_STYLE : Math.max(0, this.danceStyle),
     );
     // Speech bubbles drop to the bottom edge so nothing ever covers the TV
     document.documentElement.classList.toggle('play-watching', this.watching && !busy);
@@ -1229,182 +1222,115 @@ export class PlayScenesController {
     }
   }
 
-  // ---------------------------------------------------------------- 16. fish chase
+  // ---------------------------------------------------------------- 16. idle stroll
 
-  private startChase(): void {
-    if (this.watching) this.toggleWatch();
-    if (this.dancing) this.stopDance(false);
-    if (this.game) this.stopGame(true);
-    this.dismissAlert(false);
-    this.endSnack();
-    this.combo = 0;
-    this.comboEl?.remove();
-    this.comboEl = null;
-    this.chasing = true;
-    this.chasePhase = 'run';
-    this.chaseMoves = false;
-    const now = performance.now();
-    this.chaseEndAt = now + CHASE_MS;
-    this.chaseLastAt = now;
-    this.chaseVX = 0;
-    this.chaseVY = 0;
-    // Until the real window answers (or in the browser preview) run on an imaginary screen
-    this.chaseRoam = { x: 600, y: 400, minX: 0, minY: 0, maxX: 1400, maxY: 800, scale: 1 };
-    this.chaseX = this.chaseRoam.x;
-    this.chaseY = this.chaseRoam.y;
-    this.pickChaseWaypoint();
-    this.state.lastInteractAt = Date.now();
-    this.host.meow('chirp');
-    this.say(t('play.chase_start'), 3500, true);
-    this.chaseFishEl = el('span', 'play-chase-fish', '🐟');
-    this.layer.appendChild(this.chaseFishEl);
+  /** With nothing going on and the user away from the keyboard, the cat goes for a wander now and then. */
+  private strollTick(now: number, idleMs: number): void {
+    if (this.strolling) {
+      if (!this.settings.stroll) this.endStroll();
+      return;
+    }
+    if (!this.settings.stroll || !this.host.windowMover) return;
+    const free =
+      !this.host.isBusy() && !this.game && !this.watching && !this.dancing && !this.alertKind && !this.snackEl && !this.giftEl;
+    if (!free || idleMs < STROLL_IDLE_MS) {
+      // Not now: try again a little after things calm down
+      this.nextStrollAt = Math.max(this.nextStrollAt, now + 8000);
+      return;
+    }
+    if (now >= this.nextStrollAt) this.startStroll();
+  }
+
+  private startStroll(): void {
+    if (this.strolling) return;
+    this.strolling = true;
+    this.strollMoves = false;
+    this.strollV = 0;
+    this.strollFace = 0;
+    this.strollLegs = 1 + Math.floor(Math.random() * 3);
+    this.strollTrot = Math.random() < 0.25;
+    this.strollLastAt = performance.now();
+    // Until the real window answers (or in the browser preview) walk on an imaginary screen
+    this.strollRoam = { x: 600, y: 400, minX: 0, minY: 0, maxX: 1400, maxY: 800, scale: 1 };
+    this.strollX = this.strollRoam.x;
+    this.strollY = this.strollRoam.y;
+    this.pickStrollWaypoint();
     this.syncPassiveProps();
     void this.host.windowMover?.begin().then((roam) => {
-      if (!roam || !this.chasing || this.chasePhase !== 'run') return;
-      this.chaseRoam = roam;
-      this.chaseX = roam.x;
-      this.chaseY = roam.y;
-      this.chaseMoves = true;
-      this.pickChaseWaypoint();
+      if (!roam || !this.strolling) return;
+      this.strollRoam = roam;
+      this.strollX = roam.x;
+      this.strollY = roam.y;
+      this.strollMoves = true;
+      this.pickStrollWaypoint();
     });
-    cancelAnimationFrame(this.chaseRaf);
+    cancelAnimationFrame(this.strollRaf);
     const loop = (): void => {
-      if (!this.chasing) return;
-      this.chaseFrame(performance.now());
-      if (this.chasing) this.chaseRaf = requestAnimationFrame(loop);
+      if (!this.strolling) return;
+      this.strollFrame(performance.now());
+      if (this.strolling) this.strollRaf = requestAnimationFrame(loop);
     };
-    this.chaseRaf = requestAnimationFrame(loop);
+    this.strollRaf = requestAnimationFrame(loop);
   }
 
-  /** The fish darts somewhere else on the screen, never just next door. */
-  private pickChaseWaypoint(): void {
-    const r = this.chaseRoam;
-    const minHop = Math.max(260 * r.scale, 0.38 * Math.hypot(r.maxX - r.minX, r.maxY - r.minY));
-    for (let i = 0; i < 8; i++) {
-      // Anywhere on the whole screen, corners and edges included
-      this.chaseWayX = r.minX + Math.random() * Math.max(1, r.maxX - r.minX);
-      this.chaseWayY = r.minY + Math.random() * Math.max(1, r.maxY - r.minY);
-      if (Math.hypot(this.chaseWayX - this.chaseX, this.chaseWayY - this.chaseY) >= minHop) break;
+  /** Somewhere else on the screen: a proper walk away, mostly sideways like a cat pacing a room. */
+  private pickStrollWaypoint(): void {
+    const r = this.strollRoam;
+    const w = Math.max(1, r.maxX - r.minX);
+    const h = Math.max(1, r.maxY - r.minY);
+    for (let i = 0; i < 10; i++) {
+      this.strollWayX = r.minX + Math.random() * w;
+      this.strollWayY = Math.max(r.minY, Math.min(r.maxY, this.strollY + (Math.random() * 2 - 1) * 0.45 * h));
+      if (Math.abs(this.strollWayX - this.strollX) >= 0.22 * w) break;
     }
   }
 
-  /** Caught the fish (finished) or called off: either way the cat trots back to where it started. */
-  private endChase(finished: boolean): void {
-    if (!this.chasing || this.chasePhase === 'home') return;
-    const now = performance.now();
-    this.chasePhaseAt = now;
-    if (finished) {
-      this.chasePhase = 'caught';
-      this.chaseFishEl?.classList.add('is-caught');
-      this.host.getTarget()?.setGazeOverride?.(0, 0.35);
-      this.host.sfx('win');
-      this.happy(2.6);
-      this.say(t('play.chase_done'), 4500, true);
-      this.addAffinity(2);
-    } else {
-      this.chasePhase = 'home';
-      this.chaseFishEl?.remove();
-      this.chaseFishEl = null;
-      this.host.getTarget()?.setGazeOverride?.(null);
-      this.say(t('play.chase_stop'), 3000, true);
-    }
-  }
-
-  private finishChase(): void {
-    this.chasing = false;
-    cancelAnimationFrame(this.chaseRaf);
-    this.chaseFishEl?.remove();
-    this.chaseFishEl = null;
+  /** Stops right where it is and sits back down; the window stays where the cat got to. */
+  private endStroll(): void {
+    if (!this.strolling) return;
+    this.strolling = false;
+    cancelAnimationFrame(this.strollRaf);
     setChaseHeading(0);
     this.host.getTarget()?.setGazeOverride?.(null);
-    if (this.chaseMoves) this.host.windowMover?.moveTo(Math.round(this.chaseRoam.x), Math.round(this.chaseRoam.y));
+    this.nextStrollAt = performance.now() + 45_000 + Math.random() * 90_000;
     this.syncPassiveProps();
   }
 
-  private chaseFrame(now: number): void {
-    const dt = Math.min(0.05, Math.max(0, (now - this.chaseLastAt) / 1000));
-    this.chaseLastAt = now;
-    const r = this.chaseRoam;
-    if (this.host.isBusy() && this.chasePhase !== 'home') this.endChase(false);
-
-    if (this.chasePhase === 'run') {
-      if (now >= this.chaseEndAt) {
-        this.endChase(true);
-        return;
-      }
-      const dx = this.chaseWayX - this.chaseX;
-      const dy = this.chaseWayY - this.chaseY;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 70 * r.scale) this.pickChaseWaypoint();
-      // The fish swims in bursts, so the chase speeds up and eases off
-      const speed = (560 + 200 * Math.sin(now / 380)) * r.scale;
-      const k = 1 - Math.exp(-4 * dt);
-      this.chaseVX += ((dx / Math.max(1, dist)) * speed - this.chaseVX) * k;
-      this.chaseVY += ((dy / Math.max(1, dist)) * speed - this.chaseVY) * k;
-      this.chaseX = Math.max(r.minX, Math.min(r.maxX, this.chaseX + this.chaseVX * dt));
-      this.chaseY = Math.max(r.minY, Math.min(r.maxY, this.chaseY + this.chaseVY * dt));
-      this.placeChaseFish(now, dt);
-      // Gallop on the long dashes, ease down to a trot as the fish slows
-      setChaseGait((Math.hypot(this.chaseVX, this.chaseVY) / r.scale - 330) / 260);
-      // Always side-on to the fish, even when the dash is mostly up or down the screen
-      setChaseHeading(this.chaseFishU * Math.min(1, Math.hypot(this.chaseVX, this.chaseVY) / (220 * r.scale)));
-    } else if (this.chasePhase === 'caught') {
-      // A proud pause with the fish before heading back
-      this.chaseVX *= Math.exp(-8 * dt);
-      this.chaseVY *= Math.exp(-8 * dt);
-      setChaseHeading(this.chaseFishU * Math.min(1, Math.hypot(this.chaseVX, this.chaseVY) / (220 * r.scale)));
-      if (now - this.chasePhaseAt > 1500) {
-        this.chasePhase = 'home';
-        this.host.getTarget()?.setGazeOverride?.(null);
-        this.chaseFishEl?.remove();
-        this.chaseFishEl = null;
-      }
-    } else {
-      const dx = r.x - this.chaseX;
-      const dy = r.y - this.chaseY;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 2 * r.scale || !this.chaseMoves) {
-        this.finishChase();
-        return;
-      }
-      const step = Math.min(dist, Math.max(520 * r.scale, dist * 3.5) * dt);
-      this.chaseX += (dx / dist) * step;
-      this.chaseY += (dy / dist) * step;
-      setChaseHeading((dx / dist) * Math.min(1, dist / (160 * r.scale)));
+  private strollFrame(now: number): void {
+    const dt = Math.min(0.05, Math.max(0, (now - this.strollLastAt) / 1000));
+    this.strollLastAt = now;
+    const r = this.strollRoam;
+    if (this.host.isBusy() || this.game || this.alertKind) {
+      this.endStroll();
+      return;
     }
-    if (this.chaseMoves) this.host.windowMover?.moveTo(Math.round(this.chaseX), Math.round(this.chaseY));
-  }
-
-  /** The fish flops along the ground just ahead of the cat's feet. */
-  private placeChaseFish(now: number, dt: number): void {
-    const fish = this.chaseFishEl;
-    if (!fish) return;
-    const sp = Math.hypot(this.chaseVX, this.chaseVY);
-    const ux = sp > 1 ? this.chaseVX / sp : 1;
-    // Hysteresis so the fish does not flicker from side to side while the cat turns round
-    if (ux > 0.2) this.chaseSide = 1;
-    else if (ux < -0.2) this.chaseSide = -1;
-    // When the fish doubles back it leaps right over the cat's head to the other side
-    const du = this.chaseSide - this.chaseFishU;
-    this.chaseFishU += Math.sign(du) * Math.min(Math.abs(du), 3.4 * dt);
-    const u = this.chaseFishU;
-    const over = 1 - u * u;
-    // Short flops along the floor, tail flipping over each time it lands, and a taunting high jump now and then
-    const phase = now / 150;
-    const hop = Math.abs(Math.sin(phase));
-    const flip = Math.floor(phase / Math.PI) % 2 === 0 ? 1 : -1;
-    const tease = Math.max(0, Math.sin(now / 370)) ** 6;
-    // It keeps darting ahead and dropping back, just out of reach
-    const reach = 37 + 5 * Math.sin(now / 260) + 3 * Math.sin(now / 97);
-    const left = 50 + u * reach;
-    const top = 80 - 9 * hop - 17 * tease - 60 * over;
-    fish.style.left = `${left.toFixed(2)}%`;
-    fish.style.top = `${top.toFixed(2)}%`;
-    // The emoji faces left; flip it to face away from the cat
-    const tilt = flip * (0.18 + 0.5 * hop) + 1.6 * tease * flip;
-    fish.style.transform = `translate(-50%, -50%) scaleX(${u < 0 ? 1 : -1}) rotate(${tilt.toFixed(3)}rad)`;
-    // Eyes glued to the fish itself: every hop, every dart, and all the way round when it leaps overhead
-    this.host.getTarget()?.setGazeOverride?.((left - 50) / 34, (top - 42) / 40);
+    const dx = this.strollWayX - this.strollX;
+    const dy = this.strollWayY - this.strollY;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 4 * r.scale) {
+      this.strollLegs -= 1;
+      if (this.strollLegs <= 0) {
+        this.endStroll();
+        return;
+      }
+      this.pickStrollWaypoint();
+      return;
+    }
+    // An unhurried walk (now and then a trot), easing off into each stop
+    const cruise = (this.strollTrot ? 150 : 88) * r.scale;
+    const want = Math.min(cruise, dist * 2.2 + 12 * r.scale);
+    this.strollV += (want - this.strollV) * (1 - Math.exp(-3 * dt));
+    const step = Math.min(dist, this.strollV * dt);
+    this.strollX += (dx / dist) * step;
+    this.strollY += (dy / dist) * step;
+    const side = Math.abs(dx) > 6 * r.scale ? Math.sign(dx) : Math.sign(this.strollFace) || 1;
+    const df = side - this.strollFace;
+    this.strollFace += Math.sign(df) * Math.min(Math.abs(df), 2.6 * dt);
+    setChaseHeading(this.strollFace * Math.min(1, this.strollV / (40 * r.scale)));
+    setChaseGait(this.strollTrot ? 0.45 : 0);
+    // Looking where it is going
+    this.host.getTarget()?.setGazeOverride?.(this.strollFace * 0.5, 0.1);
+    if (this.strollMoves) this.host.windowMover?.moveTo(Math.round(this.strollX), Math.round(this.strollY));
   }
 
   /** Little music notes drifting up on either side of the dancing cat. */

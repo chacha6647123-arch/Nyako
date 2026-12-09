@@ -20,7 +20,7 @@ import {
  * and sticker collection. The pet window owns the play state; this window only mirrors it.
  */
 
-type ToggleKey = 'combo' | 'sedentary' | 'slack' | 'night' | 'grass' | 'checkin' | 'water';
+type ToggleKey = 'combo' | 'sedentary' | 'slack' | 'night' | 'grass' | 'stroll' | 'checkin' | 'water';
 type MinuteKey = 'sedentary' | 'water';
 
 const COLLAPSE_KEY = 'nyako-play-card-collapsed-v1';
