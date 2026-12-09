@@ -53,7 +53,7 @@ export interface PlayHost {
   /** True while another mode owns the cat (privacy, fishing, treats, tail picker, games...). */
   isBusy(): boolean;
   meow(kind: 'call' | 'chirp', delaySec?: number): void;
-  sfx(kind: 'swat' | 'win' | 'notice' | 'shutter'): void;
+  sfx(kind: 'swat' | 'win' | 'notice' | 'shutter' | 'drops'): void;
   capturePhoto(): string | null;
   /** Attach DOM keyboard / pointer listeners (browser preview, where no global input hook exists). */
   domInputFallback: boolean;
@@ -724,9 +724,9 @@ export class PlayScenesController {
 
   private fireWater(): void {
     this.waterPending = false;
-    // Two meows so the reminder is heard even when the window is not being looked at
+    // One soft mew, then two water-drop plinks
     this.host.meow('call');
-    this.host.meow('call', 0.85);
+    this.later(560, () => this.host.sfx('drops'));
     this.host.getTarget()?.triggerCuriousDemo(this.dur(3.2));
     this.say(t('play.water'), 20_000, true);
     this.showAlert('water', '💧', 120_000);

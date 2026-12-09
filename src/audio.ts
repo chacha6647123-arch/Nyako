@@ -1627,8 +1627,9 @@ class CatAudio {
   }
 
   /**
-   * Synthesized kitty meow ("mya~ow"): a pitch glide through two formant band-passes.
-   * `call` is the longer attention-seeking meow used by reminders; `chirp` is a short happy one.
+   * Soft synthesized kitty "mew". Built like the treat trill (a triangle voice through a low-pass)
+   * rather than a buzzy sawtooth, so it stays gentle at any volume.
+   * `call` is the two-syllable "me-ew" used by reminders; `chirp` is a short happy "mrrp".
    */
   public playMeow(kind: 'call' | 'chirp' = 'call', delaySec = 0): void {
     const ctx = this.getReadyContext();
@@ -1636,70 +1637,103 @@ class CatAudio {
     try {
       const out = this.getMasterOutput(ctx);
       const t0 = ctx.currentTime + 0.01 + Math.max(0, delaySec);
-      const dur = kind === 'call' ? 0.62 : 0.26;
-      const jitter = 0.94 + Math.random() * 0.12;
-      const f0 = (kind === 'call' ? 610 : 700) * jitter;
+      const dur = kind === 'call' ? 0.46 : 0.24;
+      const pitch = 0.96 + Math.random() * 0.08;
 
       const voice = ctx.createOscillator();
-      voice.type = 'sawtooth';
-      voice.frequency.setValueAtTime(f0, t0);
-      voice.frequency.exponentialRampToValueAtTime(f0 * 1.42, t0 + dur * 0.28);
-      voice.frequency.exponentialRampToValueAtTime(f0 * (kind === 'call' ? 0.78 : 1.18), t0 + dur);
+      voice.type = 'triangle';
+      if (kind === 'call') {
+        voice.frequency.setValueAtTime(640 * pitch, t0);
+        voice.frequency.exponentialRampToValueAtTime(930 * pitch, t0 + dur * 0.3);
+        voice.frequency.exponentialRampToValueAtTime(700 * pitch, t0 + dur);
+      } else {
+        voice.frequency.setValueAtTime(560 * pitch, t0);
+        voice.frequency.exponentialRampToValueAtTime(820 * pitch, t0 + dur * 0.6);
+        voice.frequency.exponentialRampToValueAtTime(760 * pitch, t0 + dur);
+      }
 
-      const vibrato = ctx.createOscillator();
-      const vibratoGain = ctx.createGain();
-      vibrato.type = 'sine';
-      vibrato.frequency.setValueAtTime(6.5, t0);
-      vibratoGain.gain.setValueAtTime(kind === 'call' ? 9 : 4, t0);
-      vibrato.connect(vibratoGain);
-      vibratoGain.connect(voice.frequency);
+      // A quiet octave above adds a little "kitten" brightness without any harshness
+      const shimmer = ctx.createOscillator();
+      const shimmerGain = ctx.createGain();
+      shimmer.type = 'sine';
+      shimmer.frequency.setValueAtTime(1280 * pitch, t0);
+      shimmer.frequency.exponentialRampToValueAtTime(1860 * pitch, t0 + dur * 0.3);
+      shimmer.frequency.exponentialRampToValueAtTime(1400 * pitch, t0 + dur);
+      shimmerGain.gain.setValueAtTime(0.18, t0);
 
-      // "m-ya-ow": the first formant opens up and closes again, which is what makes it read as a meow
-      const formantA = ctx.createBiquadFilter();
-      formantA.type = 'bandpass';
-      formantA.Q.setValueAtTime(5, t0);
-      formantA.frequency.setValueAtTime(780, t0);
-      formantA.frequency.exponentialRampToValueAtTime(1650, t0 + dur * 0.32);
-      formantA.frequency.exponentialRampToValueAtTime(820, t0 + dur);
-      const formantB = ctx.createBiquadFilter();
-      formantB.type = 'bandpass';
-      formantB.Q.setValueAtTime(7, t0);
-      formantB.frequency.setValueAtTime(2700, t0);
-      formantB.frequency.exponentialRampToValueAtTime(3300, t0 + dur * 0.32);
-      formantB.frequency.exponentialRampToValueAtTime(2300, t0 + dur);
-      const formantBGain = ctx.createGain();
-      formantBGain.gain.setValueAtTime(0.45, t0);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.setValueAtTime(0.8, t0);
+      lp.frequency.setValueAtTime(1500, t0);
+      lp.frequency.linearRampToValueAtTime(2600, t0 + dur * 0.3);
+      lp.frequency.linearRampToValueAtTime(1700, t0 + dur);
 
       const env = ctx.createGain();
-      const peak = kind === 'call' ? 0.34 : 0.24;
+      const peak = kind === 'call' ? 0.085 : 0.07;
       env.gain.setValueAtTime(0.0001, t0);
-      env.gain.linearRampToValueAtTime(peak, t0 + dur * 0.22);
-      env.gain.setValueAtTime(peak, t0 + dur * 0.5);
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.05);
+      env.gain.linearRampToValueAtTime(peak * 0.8, t0 + dur * 0.6);
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
-      voice.connect(formantA);
-      voice.connect(formantB);
-      formantA.connect(env);
-      formantB.connect(formantBGain);
-      formantBGain.connect(env);
+      voice.connect(lp);
+      shimmer.connect(shimmerGain);
+      shimmerGain.connect(lp);
+      lp.connect(env);
       env.connect(out);
       voice.start(t0);
-      vibrato.start(t0);
+      shimmer.start(t0);
       voice.stop(t0 + dur + 0.03);
-      vibrato.stop(t0 + dur + 0.03);
+      shimmer.stop(t0 + dur + 0.03);
       voice.onended = () => {
         try {
           voice.disconnect();
-          vibrato.disconnect();
-          vibratoGain.disconnect();
-          formantA.disconnect();
-          formantB.disconnect();
-          formantBGain.disconnect();
+          shimmer.disconnect();
+          shimmerGain.disconnect();
+          lp.disconnect();
           env.disconnect();
         } catch {
           // ignore
         }
       };
+    } catch {
+      // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  /** Two soft water-drop "plinks" (quick upward sine chirps) for the drink-water reminder. */
+  public playWaterDrops(delaySec = 0): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+    try {
+      const out = this.getMasterOutput(ctx);
+      const t0 = ctx.currentTime + 0.01 + Math.max(0, delaySec);
+      const drops = [
+        { delay: 0, from: 620, to: 1250 },
+        { delay: 0.19, from: 760, to: 1560 },
+      ];
+      for (const d of drops) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        const start = t0 + d.delay;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(d.from, start);
+        osc.frequency.exponentialRampToValueAtTime(d.to, start + 0.07);
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.linearRampToValueAtTime(0.075, start + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, start + 0.2);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(start);
+        osc.stop(start + 0.22);
+        osc.onended = () => {
+          try {
+            osc.disconnect();
+            g.disconnect();
+          } catch {
+            // ignore
+          }
+        };
+      }
     } catch {
       // Never throw on blocked autoplay or missing audio hardware
     }

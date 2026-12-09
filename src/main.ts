@@ -2393,6 +2393,7 @@ const playScenes = petStageEl
         if (kind === 'swat') catAudio.playTreatSwat();
         else if (kind === 'win') catAudio.playTreatFinish();
         else if (kind === 'shutter') catAudio.playShutter();
+        else if (kind === 'drops') catAudio.playWaterDrops();
         else catAudio.playAgentNotice('waiting');
       },
       capturePhoto: () => {
