@@ -2821,6 +2821,7 @@ export class KuroCatEngine {
   private cursorRelY = 0.5;
   private hasPointerPosition = false;
   private cursorOverCat = false;
+  private gazeOverride: { x: number; y: number } | null = null;
   private eyeLookX = 0;
   private eyeLookY = 0;
   private faceTurnX = 0;
@@ -3004,6 +3005,11 @@ export class KuroCatEngine {
 
   public setFpsCap(cap: number): void {
     this.fpsCap = cap === 30 ? 30 : cap === 60 ? 60 : 0;
+  }
+
+  /** Point the eyes somewhere specific (x: -1 left .. 1 right, y: -1 up .. 1 down); null hands them back to the cursor. */
+  public setGazeOverride(x: number | null, y = 0): void {
+    this.gazeOverride = x === null ? null : { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) };
   }
 
   public setEyeGazeMode(mode: 'screen' | 'window'): void {
@@ -5945,6 +5951,11 @@ export class KuroCatEngine {
       const thinkGy = -0.44;
       targetGazeX = targetGazeX * (1 - w) + thinkGx * w;
       targetGazeY = targetGazeY * (1 - w) + thinkGy * w;
+    }
+    if (this.gazeOverride) {
+      // A play scene is steering the eyes (e.g. watching the fish it chases)
+      targetGazeX = this.gazeOverride.x;
+      targetGazeY = this.gazeOverride.y;
     }
     this.eyeLookX = Math.max(-1.05, Math.min(1.05, this.eyeXSpring.step(targetGazeX, dt)));
     this.eyeLookY = Math.max(-1.05, Math.min(1.05, this.eyeYSpring.step(targetGazeY, dt)));

@@ -1466,6 +1466,7 @@ export class KuroCatEngine3D {
   private earsHidden = false;
   /** A wide hat is worn: the ears fold away under it instead of poking through the brim. */
   private earsTucked = false;
+  private gazeOverride: { x: number; y: number } | null = null;
   private readonly lickTongueMesh!: THREE.Mesh;
   private readonly catShadow!: THREE.Mesh;
   private readonly hindPaws: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number }> = [];
@@ -5392,6 +5393,12 @@ export class KuroCatEngine3D {
       this.lastCamKey = '';
       this.wakeRendering();
     }
+  }
+
+  /** Point the eyes somewhere specific (x: -1 left .. 1 right, y: -1 up .. 1 down); null hands them back to the cursor. */
+  public setGazeOverride(x: number | null, y = 0): void {
+    this.gazeOverride = x === null ? null : { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
+    this.wake();
   }
 
   /** A wide hat covers the ears: tuck them away so they cannot poke through it. */
@@ -9344,6 +9351,11 @@ export class KuroCatEngine3D {
       this.headsetGroup.visible = false;
     }
 
+    if (this.gazeOverride) {
+      // A play scene is steering the eyes (e.g. watching the fish it chases)
+      targetGazeX = this.gazeOverride.x;
+      targetGazeY = -this.gazeOverride.y;
+    }
     const gazeX = this.sGazeX.step(targetGazeX, dt);
     const gazeY = this.sGazeY.step(targetGazeY, dt);
 

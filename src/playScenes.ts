@@ -59,6 +59,7 @@ export interface PlayTarget {
   setWatchTvActive?(active: boolean): void;
   /** Put the desk away and let the cat stand up and dance. */
   setDanceActive?(active: boolean, style?: number): void;
+  setGazeOverride?(x: number | null, y?: number): void;
   /** Skip to the next dance move. */
   nextDanceMove?(): void;
   /** Paint a full-body festive outfit onto the cat (null takes it off). */
@@ -1294,6 +1295,7 @@ export class PlayScenesController {
     if (finished) {
       this.chasePhase = 'caught';
       this.chaseFishEl?.classList.add('is-caught');
+      this.host.getTarget()?.setGazeOverride?.(0, 0.35);
       this.host.sfx('win');
       this.happy(2.6);
       this.say(t('play.chase_done'), 4500, true);
@@ -1302,6 +1304,7 @@ export class PlayScenesController {
       this.chasePhase = 'home';
       this.chaseFishEl?.remove();
       this.chaseFishEl = null;
+      this.host.getTarget()?.setGazeOverride?.(null);
       this.say(t('play.chase_stop'), 3000, true);
     }
   }
@@ -1312,6 +1315,7 @@ export class PlayScenesController {
     this.chaseFishEl?.remove();
     this.chaseFishEl = null;
     setChaseHeading(0);
+    this.host.getTarget()?.setGazeOverride?.(null);
     if (this.chaseMoves) this.host.windowMover?.moveTo(Math.round(this.chaseRoam.x), Math.round(this.chaseRoam.y));
     this.syncPassiveProps();
   }
@@ -1347,6 +1351,7 @@ export class PlayScenesController {
       setChaseHeading(this.chaseVX / (400 * r.scale));
       if (now - this.chasePhaseAt > 1500) {
         this.chasePhase = 'home';
+        this.host.getTarget()?.setGazeOverride?.(null);
         this.chaseFishEl?.remove();
         this.chaseFishEl = null;
       }
@@ -1384,6 +1389,8 @@ export class PlayScenesController {
     // The emoji faces left; flip it to face away from the cat
     const tilt = flip * (0.18 + 0.5 * hop);
     fish.style.transform = `translate(-50%, -50%) scaleX(${this.chaseSide < 0 ? 1 : -1}) rotate(${tilt.toFixed(3)}rad)`;
+    // Eyes locked on the fish, following each hop
+    this.host.getTarget()?.setGazeOverride?.(this.chaseSide * 0.95, 0.85 - 0.4 * hop);
   }
 
   /** Little music notes drifting up on either side of the dancing cat. */
