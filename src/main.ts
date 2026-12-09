@@ -2409,6 +2409,8 @@ const playScenes = petStageEl
   : null;
 if (import.meta.env.DEV) {
   (window as unknown as { __playScenes?: PlayScenesController | null }).__playScenes = playScenes;
+  // Preview-only hook: reach the live engine (e.g. to show a name tag without the settings backend)
+  (window as unknown as { __engine?: () => unknown }).__engine = () => engine3d ?? engine;
   // Preview-only hook: wear accessories without the Tauri backend that normally broadcasts them
   (window as unknown as { __setLoadout?: (acc: WardrobeState['activeAccessories']) => void }).__setLoadout = (acc) => {
     wardrobeState = { ...wardrobeState, activeAccessories: acc };

@@ -5442,8 +5442,8 @@ export class KuroCatEngine3D {
     const OW = 0.8;
     const OH = 0.5;
     const OY = 0.06;
-    const NECK_Y = -0.5;
-    const NECK_W = 0.14;
+    const NECK_Y = -0.4;
+    const NECK_W = 0.36;
     const openHalf = (y: number): number => {
       const t = Math.min(1, (OY - y) / (OY - NECK_Y));
       const e = t * t * (3 - 2 * t);
