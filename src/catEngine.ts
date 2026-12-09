@@ -1110,7 +1110,26 @@ export class KuroCatEngine {
     this.squashSpring.kick(0.9);
   }
 
+  /**
+   * Logical-to-canvas transform. Watch-together mode folds its reframing in here (the cat shrinks and
+   * sits where the desk used to be so the TV lifted overhead fits), which keeps rendering, hit testing
+   * and overlay accessories all in agreement.
+   */
   private getViewportTransform(): { offsetX: number; offsetY: number; uniformScale: number } {
+    const base = this.getBaseViewportTransform();
+    if (this.watchAmt <= 0.004) return base;
+    const wa = this.watchAmt * this.watchAmt * (3 - 2 * this.watchAmt);
+    const k = 1 - 0.29 * wa;
+    const footY = this.catBaseY + 12 + WATCH_STAND_DROP * wa;
+    const footTarget = footY + (this.logicalH - 16 - footY) * wa;
+    return {
+      offsetX: base.offsetX + base.uniformScale * this.catCenterX * (1 - k),
+      offsetY: base.offsetY + base.uniformScale * (footTarget - k * footY),
+      uniformScale: base.uniformScale * k,
+    };
+  }
+
+  private getBaseViewportTransform(): { offsetX: number; offsetY: number; uniformScale: number } {
     const cw = this.canvas.width;
     const ch = this.canvas.height;
     if (this.embedded) {
@@ -5882,21 +5901,12 @@ export class KuroCatEngine {
     }
 
     ctx.save();
+    // Ease the watch-together reframing (applied inside getViewportTransform)
+    this.watchAmt += ((this.watchTvActive ? 1 : 0) - this.watchAmt) * 0.16;
+    if (this.watchAmt < 0.004 && !this.watchTvActive) this.watchAmt = 0;
     const { offsetX, offsetY, uniformScale } = this.getViewportTransform();
     ctx.translate(offsetX, offsetY);
     ctx.scale(uniformScale, uniformScale);
-    // Watch-together: shrink the cat and sit it where the desk used to be, so the TV lifted overhead fits
-    this.watchAmt += ((this.watchTvActive ? 1 : 0) - this.watchAmt) * 0.16;
-    if (this.watchAmt > 0.004) {
-      const wa = this.watchAmt * this.watchAmt * (3 - 2 * this.watchAmt);
-      const k = 1 - 0.29 * wa;
-      const footY = this.catBaseY + 12 + WATCH_STAND_DROP * wa;
-      ctx.translate(this.catCenterX, footY + (this.logicalH - 16 - footY) * wa);
-      ctx.scale(k, k);
-      ctx.translate(-this.catCenterX, -footY);
-    } else {
-      this.watchAmt = 0;
-    }
 
     const breath = Math.sin(this.breathPhase) * (1.0 + this.sleepAmount * 0.65);
     const purrShift = this.squintAmount > 0.4 ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;

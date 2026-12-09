@@ -609,5 +609,29 @@
     "watch_react_3": "這段好看！",
     "watch_react_4": "看得有點睏了…",
     "watch_react_5": "再看一集嘛～"
+  },
+  "acc": {
+    "row_head": "頭飾",
+    "row_face": "臉飾",
+    "row_wear": "衣服圍巾",
+    "none": "不戴",
+    "witch-hat": "星夜小巫師帽",
+    "beret": "法式貝雷帽",
+    "sprout": "幸運小發芽",
+    "halo": "天使光環",
+    "straw-hat": "夏日草帽",
+    "fish-clip": "小魚髮夾",
+    "chef-hat": "小主廚高帽",
+    "bucket-hat": "起司漁夫帽",
+    "big-bow": "軟萌大蝴蝶結",
+    "antlers": "聖誕馴鹿角",
+    "fortune-cap": "新年招財小帽",
+    "pixel-shades": "像素墨鏡",
+    "round-glasses": "金絲圓框眼鏡",
+    "heart-blush": "愛心腮紅",
+    "red-bowtie": "蝴蝶領結",
+    "knit-scarf": "暖暖毛線圍巾",
+    "xmas-outfit": "聖誕小斗篷",
+    "newyear-outfit": "新年唐裝小褂"
   }
 }

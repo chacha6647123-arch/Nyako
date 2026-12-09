@@ -12,6 +12,7 @@ import {
   resolveAdoptCode,
 } from './wardrobeCodec';
 import { renderPlazaAccessorySvg } from './wardrobeThumbSvgs';
+import { onLocaleLoaded, t } from './i18n';
 import {
   cloneWardrobeData,
   createEmptyLoadout,
@@ -46,7 +47,95 @@ const ACCESSORY_DEFAULTS: Record<string, AccessoryDefaultMeta> = {
   'round-glasses': { name: '学霸金丝圆框眼镜', recolorable: false, defaultColor: '#e6be5a', defaultAccent: '#9fdcff' },
   'heart-blush': { name: '星光爱心腮红贴', recolorable: false, defaultColor: '#ff7fa8', defaultAccent: '#ffe27a' },
   'red-bowtie': { name: '绅士丝绒蝴蝶领结', recolorable: true, defaultColor: '#d93b48', defaultAccent: '#f5c842' },
+  'big-bow': { name: '软萌大蝴蝶结', recolorable: true, defaultColor: '#ff7fa8', defaultAccent: '#ffd1e0' },
+  antlers: { name: '圣诞驯鹿角', recolorable: true, defaultColor: '#a9713f', defaultAccent: '#e0453a' },
+  'fortune-cap': { name: '新年招财小帽', recolorable: true, defaultColor: '#d6322f', defaultAccent: '#f5c842' },
+  'knit-scarf': { name: '暖暖毛线围巾', recolorable: true, defaultColor: '#e8604c', defaultAccent: '#fff3d6' },
+  'xmas-outfit': { name: '圣诞小斗篷', recolorable: true, defaultColor: '#d6322f', defaultAccent: '#ffffff' },
+  'newyear-outfit': { name: '新年唐装小褂', recolorable: true, defaultColor: '#cf2b2b', defaultAccent: '#f5c842' },
 };
+
+/** Built-in accessories and outfits offered directly in the "Gear & accessories" card, no import needed. */
+const BUILTIN_PICKER_ROWS: ReadonlyArray<{ slot: AccessorySlot; labelKey: string; ids: readonly string[] }> = [
+  {
+    slot: 'neck',
+    labelKey: 'acc.row_wear',
+    ids: ['xmas-outfit', 'newyear-outfit', 'knit-scarf', 'red-bowtie'],
+  },
+  {
+    slot: 'headTop',
+    labelKey: 'acc.row_head',
+    ids: [
+      'antlers',
+      'fortune-cap',
+      'big-bow',
+      'witch-hat',
+      'beret',
+      'straw-hat',
+      'chef-hat',
+      'bucket-hat',
+      'fish-clip',
+      'sprout',
+      'halo',
+    ],
+  },
+  { slot: 'face', labelKey: 'acc.row_face', ids: ['round-glasses', 'pixel-shades', 'heart-blush'] },
+];
+
+const builtinPickerEl = document.getElementById('builtin-acc-picker');
+
+function builtinPickerItem(slot: AccessorySlot, id: string): WardrobeImportedAccessory {
+  const def = ACCESSORY_DEFAULTS[id];
+  return {
+    id: `builtin:${id}`,
+    slot,
+    accessoryId: id,
+    name: t(`acc.${id}`),
+    color: def?.defaultColor ?? null,
+    accent: def?.defaultAccent ?? null,
+    hasCustomImage: false,
+    importedAt: 0,
+  };
+}
+
+function renderBuiltinPicker(): void {
+  if (!builtinPickerEl) return;
+  const breed = host?.getCatBreed();
+  const active = wardrobe.activeAccessories || createEmptyLoadout();
+  builtinPickerEl.textContent = '';
+  let anyRow = false;
+  for (const row of BUILTIN_PICKER_ROWS) {
+    if (!isPlazaAccessorySlotSupportedForBreed(breed, row.slot)) continue;
+    anyRow = true;
+    const rowEl = document.createElement('div');
+    rowEl.className = 'acc-picker-row';
+    const label = document.createElement('span');
+    label.className = 'setting-label';
+    label.textContent = t(row.labelKey);
+    const chips = document.createElement('div');
+    chips.className = 'acc-picker-chips';
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', t(row.labelKey));
+    const wornId = row.slot === 'headTop' ? active.headTop : row.slot === 'face' ? active.face : active.neck;
+    for (const id of row.ids) {
+      const def = ACCESSORY_DEFAULTS[id];
+      const worn = wornId === id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `acc-picker-chip${worn ? ' active' : ''}`;
+      btn.title = t(`acc.${id}`);
+      btn.setAttribute('aria-label', t(`acc.${id}`));
+      btn.setAttribute('aria-pressed', worn ? 'true' : 'false');
+      btn.dataset.builtinAcc = id;
+      btn.innerHTML = renderPlazaAccessorySvg(id, def?.defaultColor, def?.defaultAccent);
+      btn.addEventListener('click', () => void toggleImportedAccessory(builtinPickerItem(row.slot, id)));
+      chips.appendChild(btn);
+    }
+    rowEl.append(label, chips);
+    builtinPickerEl.appendChild(rowEl);
+  }
+  builtinPickerEl.classList.toggle('hidden', !anyRow);
+}
 
 const SLOT_LABELS: Record<AccessoryTabSlot, string> = {
   headTop: '头顶',
@@ -1045,10 +1134,12 @@ export function setInlineWardrobeState(next: WardrobeState | null | undefined): 
 export function syncInlineWardrobe(): void {
   renderImportedSkins();
   renderInlineAccessories();
+  renderBuiltinPicker();
 }
 
 export function initInlineWardrobe(h: InlineWardrobeHost): void {
   host = h;
+  onLocaleLoaded(() => renderBuiltinPicker());
 
   btnSkinToggleEl?.addEventListener('click', (e) => {
     e.stopPropagation();

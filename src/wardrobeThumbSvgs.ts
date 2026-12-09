@@ -62,6 +62,26 @@ export function renderBuiltInHeadsetSvg(mode: 'off' | 'auto' | 'on'): string {
   </svg>`;
 }
 
+/** Vector icons for the Nyako-added accessories and seasonal outfits. */
+export function renderNyakoAccessorySvg(id: string, c: string, a: string): string {
+  switch (id) {
+    case 'big-bow':
+      return `<svg viewBox="0 0 100 100"><path d="M50 50 Q36 22 14 30 Q6 50 14 70 Q36 78 50 50 Z" fill="${c}"/><path d="M50 50 Q64 22 86 30 Q94 50 86 70 Q64 78 50 50 Z" fill="${c}"/><path d="M46 56 L34 86 L47 80 Z M54 56 L66 86 L53 80 Z" fill="${c}"/><ellipse cx="50" cy="50" rx="9" ry="11" fill="${a}"/></svg>`;
+    case 'antlers':
+      return `<svg viewBox="0 0 100 100" fill="none" stroke="${c}" stroke-linecap="round"><path d="M34 84 L26 30 M30 58 L12 44 M28 42 L40 26" stroke-width="9"/><path d="M66 84 L74 30 M70 58 L88 44 M72 42 L60 26" stroke-width="9"/><circle cx="34" cy="84" r="8" fill="${a}" stroke="none"/><circle cx="66" cy="84" r="8" fill="${a}" stroke="none"/></svg>`;
+    case 'fortune-cap':
+      return `<svg viewBox="0 0 100 100"><path d="M16 70 Q16 26 50 26 Q84 26 84 70 Z" fill="${c}"/><rect x="12" y="62" width="76" height="14" rx="6" fill="${a}"/><circle cx="50" cy="21" r="8" fill="${a}"/><path d="M50 36 L58 46 L50 56 L42 46 Z" fill="#3fb27f"/></svg>`;
+    case 'knit-scarf':
+      return `<svg viewBox="0 0 100 100"><rect x="56" y="40" width="22" height="46" rx="5" fill="${c}"/><rect x="56" y="62" width="22" height="6" fill="${a}"/><rect x="56" y="74" width="22" height="6" fill="${a}"/><path d="M14 30 Q50 58 86 30" fill="none" stroke="${c}" stroke-width="20" stroke-linecap="round"/><path d="M16 37 Q50 64 84 37" fill="none" stroke="${a}" stroke-width="4" stroke-linecap="round"/></svg>`;
+    case 'xmas-outfit':
+      return `<svg viewBox="0 0 100 100"><path d="M30 22 Q50 34 70 22 Q84 46 90 72 Q50 92 10 72 Q16 46 30 22 Z" fill="${c}"/><path d="M12 72 Q50 92 88 72" fill="none" stroke="${a}" stroke-width="12" stroke-linecap="round"/><path d="M30 24 Q50 36 70 24" fill="none" stroke="${a}" stroke-width="11" stroke-linecap="round"/><circle cx="42" cy="54" r="7" fill="${a}"/><circle cx="58" cy="54" r="7" fill="${a}"/><ellipse cx="43" cy="33" rx="8" ry="4" fill="#2f9e5b" transform="rotate(25 43 33)"/><ellipse cx="57" cy="33" rx="8" ry="4" fill="#2f9e5b" transform="rotate(-25 57 33)"/><circle cx="50" cy="34" r="4" fill="#ff4b3e"/></svg>`;
+    case 'newyear-outfit':
+      return `<svg viewBox="0 0 100 100"><path d="M30 22 Q50 34 70 22 Q84 46 90 74 Q50 94 10 74 Q16 46 30 22 Z" fill="${c}"/><path d="M11 74 Q50 94 89 74" fill="none" stroke="${a}" stroke-width="5" stroke-linecap="round"/><path d="M30 20 Q50 32 70 20" fill="none" stroke="${a}" stroke-width="4" stroke-linecap="round"/><g stroke="${a}" stroke-width="3.4" stroke-linecap="round" fill="${a}"><path d="M40 44 H60 M40 57 H60 M40 70 H60"/><circle cx="50" cy="44" r="4"/><circle cx="50" cy="57" r="4"/><circle cx="50" cy="70" r="4"/></g></svg>`;
+    default:
+      return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="24" fill="${c}"/></svg>`;
+  }
+}
+
 /**
  * Lightweight 2D vector preview icons for all 17 official plaza accessories + headset,
  * tinted live with custom primary/accent colors (0 Three.js / 0 WebGL overhead).
@@ -74,6 +94,13 @@ export function renderPlazaAccessorySvg(
   const c = escAttr(color || '#3d2c5e');
   const a = escAttr(accent || '#f5c842');
   switch (id) {
+    case 'big-bow':
+    case 'antlers':
+    case 'fortune-cap':
+    case 'knit-scarf':
+    case 'xmas-outfit':
+    case 'newyear-outfit':
+      return renderNyakoAccessorySvg(id, c, a);
     case 'witch-hat':
       return `<svg viewBox="0 0 100 100"><ellipse cx="50" cy="74" rx="40" ry="11" fill="${c}"/><path d="M26 72 Q42 36 62 18 Q68 46 74 72 Z" fill="${c}"/><path d="M29 64 Q50 70 71 64 L73 71 Q50 77 27 71 Z" fill="${a}"/><rect x="44" y="62" width="12" height="10" rx="2" fill="#ffe680"/></svg>`;
     case 'beret':

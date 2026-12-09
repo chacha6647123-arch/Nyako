@@ -1106,6 +1106,12 @@ fn known_accessory_label(id: &str) -> String {
         "round-glasses" => "学霸金丝圆框眼镜",
         "heart-blush" => "星光爱心腮红贴",
         "red-bowtie" => "绅士丝绒蝴蝶领结",
+        "big-bow" => "软萌大蝴蝶结",
+        "antlers" => "圣诞驯鹿角",
+        "fortune-cap" => "新年招财小帽",
+        "knit-scarf" => "暖暖毛线围巾",
+        "xmas-outfit" => "圣诞小斗篷",
+        "newyear-outfit" => "新年唐装小褂",
         "headset" => "KuroCat 霓虹电竞耳机",
         other => other,
     }

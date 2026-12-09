@@ -2408,6 +2408,12 @@ const playScenes = petStageEl
   : null;
 if (import.meta.env.DEV) {
   (window as unknown as { __playScenes?: PlayScenesController | null }).__playScenes = playScenes;
+  // Preview-only hook: wear accessories without the Tauri backend that normally broadcasts them
+  (window as unknown as { __setLoadout?: (acc: WardrobeState['activeAccessories']) => void }).__setLoadout = (acc) => {
+    wardrobeState = { ...wardrobeState, activeAccessories: acc };
+    if (active3d && engine3d) syncEngine3DState();
+    else if (engine) syncEngine2DState();
+  };
 }
 
 window.addEventListener('resize', () => {

@@ -609,5 +609,29 @@
     "watch_react_3": "This part is great!",
     "watch_react_4": "Getting a little sleepy…",
     "watch_react_5": "One more episode, please~"
+  },
+  "acc": {
+    "row_head": "Headwear",
+    "row_face": "Face",
+    "row_wear": "Clothes & scarves",
+    "none": "None",
+    "witch-hat": "Witch hat",
+    "beret": "Beret",
+    "sprout": "Lucky sprout",
+    "halo": "Halo",
+    "straw-hat": "Straw hat",
+    "fish-clip": "Fish hair clip",
+    "chef-hat": "Chef hat",
+    "bucket-hat": "Bucket hat",
+    "big-bow": "Big bow",
+    "antlers": "Reindeer antlers",
+    "fortune-cap": "Lunar New Year cap",
+    "pixel-shades": "Pixel shades",
+    "round-glasses": "Round glasses",
+    "heart-blush": "Heart blush",
+    "red-bowtie": "Bow tie",
+    "knit-scarf": "Knitted scarf",
+    "xmas-outfit": "Christmas cape",
+    "newyear-outfit": "Lunar New Year jacket"
   }
 }
