@@ -1942,6 +1942,9 @@ export class KuroCatEngine3D {
   private danceKnee = 0;
   private danceCrouch = 0;
   private danceSpin = 0;
+  private danceStride = 0;
+  private dancePitch = 0;
+  private danceRunPhase = 0;
   private danceStyle: DanceStyle = 0;
   private danceBallMesh: THREE.Mesh | null = null;
   private watchTv: THREE.Group | null = null;
@@ -8844,7 +8847,10 @@ export class KuroCatEngine3D {
     this.danceKnee = danceMix * danceBodyNow.knee;
     this.danceCrouch += (danceMix * danceBodyNow.crouch - this.danceCrouch) * approach(8, dt);
     const danceBounce = danceMix * 0.085 * Math.abs(Math.sin(Math.PI * danceBeat));
-    this.danceSpin = danceMix * Math.PI * 2 * danceBodyNow.spin;
+    this.danceSpin = danceMix * (Math.PI * 2 * danceBodyNow.spin + (danceBodyNow.turn ?? 0));
+    this.danceStride = danceMix * (danceBodyNow.stride ?? 0);
+    this.dancePitch += (danceMix * (danceBodyNow.pitch ?? 0) - this.dancePitch) * approach(8, dt);
+    this.danceRunPhase = Math.PI * 2 * danceBeat;
     // Stand up on splayed hind legs while lifting
     const standStill = 0.46 * watchLift * (1 - 0.42 * this.danceCrouch);
     this.watchStand = standStill + danceBounce;
@@ -8981,6 +8987,10 @@ export class KuroCatEngine3D {
     if (this.danceAmt > 0 || this.catRoot.rotation.y !== 0) {
       this.catRoot.rotation.y = this.danceAmt > 0 ? this.danceSpin : 0;
     }
+    // Running leans the body forward along the way it faces (turn first, then lean)
+    const leaning = this.dancePitch > 0.001;
+    this.catRoot.rotation.order = leaning ? 'YXZ' : 'XYZ';
+    this.catRoot.rotation.x = leaning ? this.dancePitch : 0;
     if (this.danceAmt > 0 || this.danceBallMesh?.visible) {
       // Basketball prop for the routines that use one
       const floorLocal = -this.watchStand / Math.max(0.01, this.catRoot.scale.y);
@@ -9013,7 +9023,14 @@ export class KuroCatEngine3D {
       hp.mesh.rotation.z = scruff * scruffSwingClamped * 0.14 - mouseTiltZ * (1 - scruff);
       if (this.watchStand > 0.001) {
         // Feet stay planted on the floor, spread wide, while the body rises
-        hp.mesh.position.x += hp.baseX * (0.42 * watchLift + 0.2 * this.danceCrouch + 0.22 * this.danceKnee);
+        const running = clamp(this.danceStride / 0.3, 0, 1);
+        hp.mesh.position.x += hp.baseX * ((0.42 * watchLift + 0.2 * this.danceCrouch) * (1 - 0.9 * running) + 0.22 * this.danceKnee);
+        if (running > 0.001) {
+          // Running: each foot swings forward off the floor, then pushes back along it
+          const ph = this.danceRunPhase + (hp.baseX > 0 ? Math.PI : 0);
+          hp.mesh.position.z += this.danceStride * Math.sin(ph);
+          hp.mesh.position.y += 0.55 * this.danceStride * Math.max(0, Math.cos(ph));
+        }
         hp.mesh.position.y -= this.watchStand / Math.max(0.01, this.catRoot.scale.y);
         // Dance steps: the feet take turns lifting on the beat
         hp.mesh.position.y += 0.11 * this.danceStep * Math.max(0, this.danceSway * Math.sign(hp.baseX));
@@ -9630,9 +9647,15 @@ export class KuroCatEngine3D {
       }
       pt.x += Math.sin(this.tailPhase * 1.5 + i * 0.68) * 0.045 * w * tailSway;
       pt.y += Math.sin(this.tailPhase * 1.25 + i * 0.85) * 0.05 * w * w * tailSway;
+      const runTail = clamp(this.danceStride / 0.3, 0, 1);
+      if (runTail > 0.001) {
+        // Running: the tail streams out straight behind the body, bobbing with each stride
+        tmpTail.set(0.04 * Math.sin(this.danceRunPhase + w * 2.2) * w, 0.34 + 0.42 * w + 0.07 * Math.sin(this.danceRunPhase * 0.5 + w * 3) * w, -0.42 - 0.8 * w);
+        pt.lerp(tmpTail, runTail);
+      }
       this.attachLocal(pt, attached);
       loose.copy(pt).add(this.catRoot.position);
-      pt.lerpVectors(attached, loose, smoothstep(0.1, 0.7, w));
+      pt.lerpVectors(attached, loose, smoothstep(0.1, 0.7, w) * (1 - runTail));
     }
 
     // 9) Compute Plan A Gamepad 3-limb targets (Left Paw + Right Paw + Signature Cat Tail 3rd hand!)

@@ -41,6 +41,12 @@ export interface DanceBody {
   crouch: number;
   /** Knees swinging in and out on the beat, -1..1 (applied mirrored to both feet). */
   knee: number;
+  /** Running only: how far the body turns to face the way it runs, in radians (+ = screen right). */
+  turn?: number;
+  /** Running only: length of the fore-and-aft stride of the feet. */
+  stride?: number;
+  /** Running only: forward lean of the whole body, in radians. */
+  pitch?: number;
 }
 
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -69,8 +75,10 @@ function midSpin(beat: number): number {
 export function danceBody(style: DanceStyle, move: number, beat: number): DanceBody {
   const sway = Math.sin(Math.PI * beat);
   if (style === CHASE_STYLE) {
-    // Running flat out: leaning into the turn, feet pattering twice as fast as any dance
-    return { lean: 1.5 * chaseHeading + 0.25 * Math.sin(Math.PI * 2 * beat), step: 1.7, spin: 0, crouch: 0.5, knee: 0 };
+    // A proper run: the body turns side-on to face the way it is going and leans forward, the feet
+    // close together striding fore and aft instead of stepping on the spot
+    const facing = Math.max(-1, Math.min(1, chaseHeading * 2.2));
+    return { lean: 0, step: 0, spin: 0, crouch: 0.25, knee: 0, turn: 1.05 * facing, stride: 0.34, pitch: 0.26 * Math.abs(facing) };
   }
   if (style === 1) {
     // Low and bouncy while dribbling, a big sideways roll for the strap pull, a twirl to finish
@@ -91,9 +99,9 @@ export function dancePaw(style: DanceStyle, move: number, beat: number, sd: numb
   const sway = Math.sin(Math.PI * beat);
   const pulse = Math.abs(sway);
   if (style === CHASE_STYLE) {
-    // Both paws stretched down towards the fish flopping on the floor, grabbing at it in turn
+    // Front paws reach out ahead (the body itself faces the fish) and paddle in turn, opposite the feet
     const grab = Math.sin(Math.PI * 2 * beat + (sd > 0 ? 0 : Math.PI));
-    return set(out, chaseHeading * 1.0 + sd * 0.4, 0.86 + 0.2 * grab, 0.62 + 0.1 * grab);
+    return set(out, sd * 0.4, 0.92 + 0.16 * grab, 0.66 + 0.22 * grab);
   }
   if (style === 1) {
     if (move === 0) {
