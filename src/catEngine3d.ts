@@ -8401,7 +8401,8 @@ export class KuroCatEngine3D {
         const bob = Math.sin(t * 1.7) * 0.014;
         const standing = isNaiwaStanding ? 0.30 : this.watchStand;
         tv.position.set(this.homePos.x, mix(0.9, 2.12, watchLift) + standing + bob, this.homePos.z + 0.30);
-        tv.rotation.set(0.10, 0, Math.sin(t * 0.9) * 0.018);
+        // Face the camera squarely so the TV reads as a clean rectangle, not a tilted trapezoid
+        tv.quaternion.copy(this.camera.quaternion);
         tv.scale.setScalar(mix(0.2, 1, watchLift));
         tv.updateMatrixWorld(true);
         this.watchGripL.set(-0.74, -0.16, 0.06).applyMatrix4(tv.matrixWorld);

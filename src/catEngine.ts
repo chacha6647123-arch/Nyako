@@ -2019,7 +2019,6 @@ export class KuroCatEngine {
       ctx.globalAlpha = Math.max(0, 1 - peekP * 1.35);
     }
     ctx.translate(a.cx, a.cy);
-    ctx.rotate(Math.sin(t * 0.9) * 0.014);
     const w = a.w;
     const h = a.h;
     // Two little splayed feet the paws hold on to

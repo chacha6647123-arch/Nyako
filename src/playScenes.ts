@@ -248,7 +248,7 @@ export class PlayScenesController {
       return;
     }
     if (isModifierVk(vk)) return;
-    if (this.settings.combo && !this.host.isBusy()) this.comboKey();
+    if (this.settings.combo && !this.watching && !this.host.isBusy()) this.comboKey();
     if (this.settings.grass && !this.host.isBusy()) this.grassKey();
     this.nightKey();
   }
@@ -999,6 +999,10 @@ export class PlayScenesController {
   private toggleWatch(): void {
     this.watching = !this.watching;
     if (this.watching) {
+      // Paws are busy holding the TV: no typing combo while watching
+      this.combo = 0;
+      this.comboEl?.remove();
+      this.comboEl = null;
       this.nextWatchReactAt = performance.now() + (20 + Math.random() * 15) * 1000;
       this.state.lastInteractAt = Date.now();
       this.host.meow('chirp');
