@@ -1464,6 +1464,8 @@ export class KuroCatEngine3D {
   private readonly yowlFangsGroup = new THREE.Group();
   private noseRimMesh!: THREE.Mesh;
   private earsHidden = false;
+  /** A wide hat is worn: the ears fold away under it instead of poking through the brim. */
+  private earsTucked = false;
   private readonly lickTongueMesh!: THREE.Mesh;
   private readonly catShadow!: THREE.Mesh;
   private readonly hindPaws: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number }> = [];
@@ -3593,10 +3595,10 @@ export class KuroCatEngine3D {
       e.mesh.geometry = nextEarGeo;
       e.mesh.scale.set(1, 1, earMeshZScale);
       e.tilt = this.earBaseTilt;
-      e.group.visible = !hideEars;
+      e.group.visible = !hideEars && !this.earsTucked;
       e.mesh.visible = !hideEars;
       e.group.scale.set(this.earBaseScale, this.earBaseScale * 1.04, this.earBaseScale);
-      e.group.visible = !this.earsHidden;
+      e.group.visible = !this.earsHidden && !this.earsTucked;
     }
     for (const sh of this.earPlushShells) {
       sh.geometry = nextEarGeo;
@@ -5390,6 +5392,14 @@ export class KuroCatEngine3D {
       this.lastCamKey = '';
       this.wakeRendering();
     }
+  }
+
+  /** A wide hat covers the ears: tuck them away so they cannot poke through it. */
+  public setEarsTucked(tucked: boolean): void {
+    if (tucked === this.earsTucked) return;
+    this.earsTucked = tucked;
+    for (const e of this.ears) e.group.visible = !this.earsHidden && !tucked;
+    this.wake();
   }
 
   /** A cape is worn over the outfit: hide the outfit's own collar so it cannot poke through. */

@@ -3059,6 +3059,7 @@ function activateRenderEngine(): void {
         engine3d = created;
         wardrobeAcc3d = new accMod.AccessoryStage3D(created);
         wardrobeAcc3d.onDrapedNeckChange = (draped) => created.setOutfitCollarHidden(draped);
+        wardrobeAcc3d.onEarCoveringHatChange = (covering) => created.setEarsTucked(covering);
         wardrobeParts3d = new parts3dMod.CustomParts3DStage(created);
         engine3d.setDisplaySleeping(displaySleeping);
         lastTreatFedCount3d = 0;

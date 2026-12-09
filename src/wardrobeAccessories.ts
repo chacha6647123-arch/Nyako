@@ -754,6 +754,8 @@ function buildFaceMeshGroup(id: string, getSurfaceZ: (x: number, y: number) => n
 
 /** Neck items that drape down over the chest rather than hugging the collar. */
 const DRAPED_NECK_IDS = new Set(['xmas-outfit', 'newyear-outfit']);
+/** Hats wide enough to sit over the ears: the ears tuck under them rather than pierce the brim. */
+const EAR_COVERING_HAT_IDS = new Set(['witch-hat', 'straw-hat', 'bucket-hat', 'beret', 'chef-hat']);
 
 function buildNeckMeshGroup(id: string, color: string, accent: string, cr: number): THREE.Group {
   const g = new THREE.Group();
@@ -1386,6 +1388,8 @@ export class AccessoryStage3D {
 
   /** Told whenever a cape-like neck piece is put on or taken off (it covers the outfit's collar). */
   public onDrapedNeckChange: ((draped: boolean) => void) | null = null;
+  /** Told whenever a hat that covers the ears is put on or taken off. */
+  public onEarCoveringHatChange: ((covering: boolean) => void) | null = null;
 
   public apply(loadout: AccessoryLoadout): void {
     const mountChanged = this.syncCustomAdapterMount(true);
@@ -1399,6 +1403,7 @@ export class AccessoryStage3D {
     this.currentLoadout = cloneWardrobeData(loadout);
     this.rebuild();
     this.onDrapedNeckChange?.(DRAPED_NECK_IDS.has(this.currentLoadout.neck ?? ''));
+    this.onEarCoveringHatChange?.(EAR_COVERING_HAT_IDS.has(this.currentLoadout.headTop ?? ''));
   }
 
   public refreshFit(): void {
