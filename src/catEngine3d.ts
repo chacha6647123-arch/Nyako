@@ -5394,7 +5394,10 @@ export class KuroCatEngine3D {
     this.wake();
   }
 
-  /** The topper of a hooded onesie (shark fin, dino spikes, bunny ears), mounted on the head. */
+  /**
+   * The hood of an animal hoodie: a loose shell around the whole head (ears and headset
+   * stay inside), open at the face, carrying the animal's eyes, ears, fin or spikes.
+   */
   private rebuildHoodDecor(spec: FestiveOutfitSpec | null): void {
     if (this.hoodDecor) {
       this.hoodDecor.removeFromParent();
@@ -5407,42 +5410,183 @@ export class KuroCatEngine3D {
       });
       this.hoodDecor = null;
     }
-    if (!spec || !spec.hood || spec.decor === 'none') return;
+    if (!spec || !spec.hood) return;
     const g = new THREE.Group();
-    const mat = (hex: string) => createHeadsetMaterial(hex, 0.1, 0.2, '#ffffff');
+    const mat = (hex: string, side: THREE.Side = THREE.FrontSide) => {
+      const m = createHeadsetMaterial(hex, 0.06, 0.16, '#ffffff');
+      m.side = side;
+      return m;
+    };
+    // Ellipsoid shell in head-local units
+    const RX = 0.96;
+    const RY = 0.8;
+    const RZ = 0.84;
+    const CY = 0.06;
+    // Below the widest line the shell hangs almost straight down, like draped cloth
+    const DRAPE = 0.38;
+    const CZ = -0.06;
+    // Face opening: an arch that runs straight down to the lower edge
+    const OW = 0.8;
+    const OH = 0.5;
+    const OY = 0.06;
+    const BOTTOM = -0.56;
+    /** Point on the front (or back) of the shell above head-local (x, y). */
+    const onShell = (x: number, y: number, back = false, lift = 0): THREE.Vector3 => {
+      const u = x / RX;
+      const k = y < CY ? DRAPE : 1;
+      const v = ((y - CY) / RY) * k;
+      const w = Math.sqrt(Math.max(0, 1 - u * u - v * v));
+      const n = new THREE.Vector3(u / RX, (v * k) / RY, ((back ? -1 : 1) * w) / RZ).normalize();
+      return new THREE.Vector3(x, y, CZ + (back ? -1 : 1) * w * RZ).addScaledVector(n, lift);
+    };
+    const normalAt = (pt: THREE.Vector3): THREE.Vector3 =>
+      new THREE.Vector3(
+        pt.x / (RX * RX),
+        ((pt.y - CY) * (pt.y < CY ? DRAPE * DRAPE : 1)) / (RY * RY),
+        (pt.z - CZ) / (RZ * RZ),
+      ).normalize();
+
+    const sphere = new THREE.SphereGeometry(1, 96, 64);
+    const sp = sphere.attributes.position;
+    for (let i = 0; i < sp.count; i++) {
+      const uy = sp.getY(i);
+      sp.setXYZ(i, sp.getX(i) * RX, CY + (uy < 0 ? uy / DRAPE : uy) * RY, CZ + sp.getZ(i) * RZ);
+    }
+    sphere.computeVertexNormals();
+    const srcIndex = sphere.index!;
+    const kept: number[] = [];
+    for (let i = 0; i < srcIndex.count; i += 3) {
+      const ia = srcIndex.getX(i);
+      const ib = srcIndex.getX(i + 1);
+      const ic = srcIndex.getX(i + 2);
+      const x = (sp.getX(ia) + sp.getX(ib) + sp.getX(ic)) / 3;
+      const y = (sp.getY(ia) + sp.getY(ib) + sp.getY(ic)) / 3;
+      const z = (sp.getZ(ia) + sp.getZ(ib) + sp.getZ(ic)) / 3;
+      if (y < BOTTOM) continue;
+      if (z > CZ) {
+        const ex = x / OW;
+        const ey = (y - OY) / OH;
+        if (y >= OY ? ex * ex + ey * ey < 1 : Math.abs(x) < OW) continue;
+      }
+      kept.push(ia, ib, ic);
+    }
+    sphere.setIndex(kept);
+    g.add(new THREE.Mesh(sphere, mat(spec.hood)));
+    // Lining seen through the opening
+    const liningCol = new THREE.Color(spec.hood).multiplyScalar(0.72).getStyle();
+    g.add(new THREE.Mesh(sphere.clone(), mat(liningCol, THREE.BackSide)));
+
+    // Padded hem: around the face arch, then round the back along the lower edge
+    const hem: THREE.Vector3[] = [];
+    for (let y = BOTTOM; y < OY - 0.01; y += 0.13) hem.push(onShell(-OW, y));
+    for (let i = 0; i <= 20; i++) {
+      const a = Math.PI - (Math.PI * i) / 20;
+      hem.push(onShell(Math.cos(a) * OW, OY + Math.sin(a) * OH));
+    }
+    for (let y = OY - 0.13; y > BOTTOM - 0.01; y -= 0.13) hem.push(onShell(OW, y));
+    const vB = ((BOTTOM - CY) / RY) * DRAPE;
+    const ringR = Math.sqrt(1 - vB * vB);
+    const aEdge = Math.asin(OW / (RX * ringR));
+    for (let i = 1; i < 20; i++) {
+      const a = aEdge + ((Math.PI * 2 - 2 * aEdge) * i) / 20;
+      hem.push(new THREE.Vector3(Math.sin(a) * RX * ringR, BOTTOM, CZ + Math.cos(a) * RZ * ringR));
+    }
+    const hemGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hem, true, 'centripetal'), 160, 0.058, 10, true);
+    g.add(new THREE.Mesh(hemGeo, mat(spec.teeth ? spec.trim : spec.hood)));
+
+    /** Place a mesh on the shell with its +Y pointing out along the surface normal. */
+    const stick = (mesh: THREE.Object3D, pt: THREE.Vector3, sink = 0): void => {
+      const n = normalAt(pt);
+      mesh.position.copy(pt).addScaledVector(n, -sink);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
+      g.add(mesh);
+    };
+    const dot = (hex: string, r: number, x: number, y: number, flat = 0.45): void => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat(hex));
+      m.scale.set(1, flat, 1);
+      stick(m, onShell(x, y));
+    };
+
+    if (spec.teeth) {
+      // Teeth hanging inside the top of the opening
+      for (let i = 0; i < 9; i++) {
+        const a = Math.PI * (0.14 + (0.72 * i) / 8);
+        const pt = onShell(Math.cos(a) * OW * 0.97, OY + Math.sin(a) * OH * 0.97);
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.15, 10), mat('#ffffff'));
+        tooth.position.set(pt.x - Math.cos(a) * 0.075, pt.y - Math.sin(a) * 0.085, pt.z - 0.03);
+        tooth.rotation.z = a + Math.PI / 2;
+        g.add(tooth);
+      }
+    }
+
     if (spec.decor === 'fin') {
-      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 20), mat(spec.accent));
-      fin.scale.set(0.62, 1, 1.15);
-      fin.position.set(0, 0.56, -0.04);
-      fin.rotation.x = -0.3;
+      // Shark: dorsal fin swept back over the crown, beady eyes, two little side fins
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.5, 24), mat(spec.accent));
+      fin.scale.set(0.62, 1, 1.2);
+      fin.position.set(0, CY + RY + 0.14, CZ - 0.02);
+      fin.rotation.x = -0.38;
       g.add(fin);
+      for (const sd of [-1, 1] as const) {
+        dot('#1b1f2a', 0.055, sd * 0.4, 0.73, 0.6);
+        const side = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.3, 16), mat(spec.accent));
+        side.scale.set(1, 1, 0.45);
+        stick(side, onShell(sd * 0.86, 0.3, true), 0.05);
+      }
     } else if (spec.decor === 'spikes') {
-      const row: Array<[number, number, number, number]> = [
-        [0.46, 0.2, 0.42, 0.9],
-        [0.55, -0.02, -0.05, 1.15],
-        [0.49, -0.25, -0.55, 1.0],
-        [0.33, -0.43, -1.05, 0.85],
+      // Dino: a ridge of plates from the brow over the crown and down the back, eyes and nostrils
+      const ridge: Array<[number, boolean, number]> = [
+        [0.8, false, 1.0],
+        [0.86, true, 1.2],
+        [0.7, true, 1.15],
+        [0.42, true, 1.05],
+        [0.05, true, 0.95],
+        [-0.3, true, 0.85],
       ];
-      for (const [y, z, tilt, size] of row) {
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.12 * size, 0.26 * size, 16), mat(spec.accent));
-        spike.scale.set(0.85, 1, 1);
-        spike.position.set(0, y, z);
-        spike.rotation.x = tilt;
+      for (const [y, back, size] of ridge) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.15 * size, 0.3 * size, 4), mat(spec.accent));
+        spike.scale.set(0.55, 1, 1);
+        const pt = onShell(0, Math.min(y, CY + RY - 0.002), back);
+        const n = normalAt(pt);
+        spike.position.copy(pt).addScaledVector(n, 0.09 * size);
+        spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
+        spike.rotateY(Math.PI / 4);
         g.add(spike);
       }
+      for (const sd of [-1, 1] as const) {
+        dot('#1b1f2a', 0.055, sd * 0.4, 0.74, 0.6);
+        dot('#4e7a3c', 0.024, sd * 0.09, 0.66, 0.5);
+      }
     } else if (spec.decor === 'bunny-ears') {
+      // Bunny: tall ears, eyes, nose and blush
       for (const sd of [-1, 1] as const) {
         const ear = new THREE.Group();
-        const outer = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.4, 6, 14), mat(spec.hood));
-        outer.scale.set(1, 1, 0.55);
-        const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.3, 6, 12), mat(spec.accent));
+        const outer = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.34, 8, 18), mat(spec.hood));
+        outer.scale.set(1, 1, 0.5);
+        const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.26, 8, 14), mat(spec.accent));
         inner.scale.set(1, 1, 0.4);
-        inner.position.z = 0.036;
+        inner.position.z = 0.05;
         ear.add(outer, inner);
-        ear.position.set(sd * 0.2, 0.68, -0.04);
-        ear.rotation.z = -sd * 0.2;
+        ear.position.set(sd * 0.5, CY + RY + 0.04, CZ);
+        ear.rotation.z = -sd * 0.75;
         g.add(ear);
+        dot('#3a2a33', 0.04, sd * 0.2, 0.75, 0.6);
+        dot(spec.accent, 0.075, sd * 0.42, 0.68, 0.25);
       }
+      dot(spec.accent, 0.035, 0, 0.69, 0.6);
+    } else if (spec.decor === 'panda') {
+      // Panda: round black ears, eye patches and a nose
+      for (const sd of [-1, 1] as const) {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 14), mat(spec.ear));
+        ear.scale.set(1, 1, 0.6);
+        ear.position.set(sd * 0.58, CY + RY * 0.84, CZ + 0.05);
+        g.add(ear);
+        const patch = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), mat(spec.ear));
+        patch.scale.set(0.75, 0.3, 1.1);
+        const pt = onShell(sd * 0.25, 0.75);
+        stick(patch, pt);
+        patch.rotateY(sd * 0.5);
+      }
+      dot(spec.ear, 0.04, 0, 0.67, 0.6);
     }
     this.headMount.add(g);
     this.hoodDecor = g;

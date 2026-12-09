@@ -548,35 +548,17 @@ export class FurShaderSystem {
       uOutfitMain: { value: new THREE.Color('#d42a2a') },
       uOutfitTrim: { value: new THREE.Color('#ffffff') },
       uOutfitAcc: { value: new THREE.Color('#f5c842') },
-      uOutfitHood: { value: 0 },
-      uOutfitTeeth: { value: 0 },
-      uOutfitHoodCol: { value: new THREE.Color('#7f9fc9') },
-      uOutfitEarCol: { value: new THREE.Color('#7f9fc9') },
     };
   }
 
   /** Dress the cat in a full-body outfit (null takes it off). */
-  public setOutfit(
-    spec: {
-      style: number;
-      main: string;
-      trim: string;
-      accent: string;
-      hood: string | null;
-      ear: string;
-      teeth: boolean;
-    } | null,
-  ): void {
+  public setOutfit(spec: { style: number; main: string; trim: string; accent: string } | null): void {
     this.uniforms.uOutfit.value = spec ? 1 : 0;
     if (!spec) return;
     this.uniforms.uOutfitStyle.value = spec.style;
     (this.uniforms.uOutfitMain.value as THREE.Color).set(spec.main);
     (this.uniforms.uOutfitTrim.value as THREE.Color).set(spec.trim);
     (this.uniforms.uOutfitAcc.value as THREE.Color).set(spec.accent);
-    this.uniforms.uOutfitHood.value = spec.hood ? 1 : 0;
-    this.uniforms.uOutfitTeeth.value = spec.teeth ? 1 : 0;
-    if (spec.hood) (this.uniforms.uOutfitHoodCol.value as THREE.Color).set(spec.hood);
-    (this.uniforms.uOutfitEarCol.value as THREE.Color).set(spec.ear);
   }
 
   public setPlushFur(cfg: PlushFurConfig | null): void {
@@ -713,8 +695,6 @@ export class FurShaderSystem {
       uniform float uPlushAmt, uPlushSilver, uPlushGhost, uPlushBelly;
       uniform float uOutfit, uOutfitStyle;
       uniform vec3 uOutfitMain, uOutfitTrim, uOutfitAcc;
-      uniform float uOutfitHood, uOutfitTeeth;
-      uniform vec3 uOutfitHoodCol, uOutfitEarCol;
       uniform int uSpotCount;
       uniform vec4 uSpotPos[${MAX_CUSTOM_SPOTS}];
       uniform vec4 uSpotCol[${MAX_CUSTOM_SPOTS}];
@@ -1147,16 +1127,19 @@ export class FurShaderSystem {
               float tooth = step(0.5, fract(p.x * 5.5 + 0.25)) * step(0.012, my);
               clothCol = mix(clothCol, uOutfitAcc, max(eye, mouth * (1.0 - tooth)) * oFront);
             } else if (uOutfitStyle > 3.5) {
-              // Animal onesie: pale tummy panel, soft hem; the bunny adds two pom-poms on strings
-              vec2 tq = vec2(p.x / 0.34, (p.y - 0.66) / 0.36);
-              float tummy = (1.0 - smoothstep(0.90, 1.0, dot(tq, tq))) * oFront;
-              clothCol = mix(clothCol, uOutfitTrim, tummy);
+              // Animal hoodie: worn open at the front so the cat's own chest shows, soft hem,
+              // a lighter facing along the opening; the bunny adds two pom-poms on strings
+              float ow = 0.11 + 0.21 * (1.0 - smoothstep(0.30, 1.20, p.y));
+              float openF = (1.0 - smoothstep(ow - 0.015, ow + 0.015, abs(p.x))) * oFront;
+              float facing = (1.0 - smoothstep(ow + 0.035, ow + 0.05, abs(p.x))) * oFront;
               clothCol = mix(clothCol, uOutfitAcc, hemBand * 0.55);
+              clothCol = mix(clothCol, mix(uOutfitMain, uOutfitTrim, 0.45), facing);
               if (uOutfitStyle > 5.5 && uOutfitStyle < 6.5) {
-                float cord = (1.0 - smoothstep(0.008, 0.014, abs(abs(p.x) - 0.15))) * step(1.04, p.y);
-                float pom = 1.0 - smoothstep(0.062, 0.074, length(vec2(abs(p.x) - 0.15, p.y - 1.0)));
+                float cord = (1.0 - smoothstep(0.008, 0.014, abs(abs(p.x) - 0.27))) * step(0.98, p.y);
+                float pom = 1.0 - smoothstep(0.070, 0.082, length(vec2(abs(p.x) - 0.27, p.y - 0.94)));
                 clothCol = mix(clothCol, uOutfitTrim, max(cord, pom) * oFront);
               }
+              cloth *= 1.0 - openF;
             } else {
               // Sweetheart sweater: ribbed hem and collar, big heart on the tummy
               float rib = 0.5 + 0.5 * step(0.5, fract(oAng * 6.5));
@@ -1165,33 +1148,6 @@ export class FurShaderSystem {
               float hv = hq.x * hq.x + hq.y * hq.y - 1.0;
               float heart = 1.0 - smoothstep(-0.02, 0.06, hv * hv * hv - hq.x * hq.x * hq.y * hq.y * hq.y);
               clothCol = mix(clothCol, uOutfitAcc, heart * oFront);
-            }
-            if (uOutfitHood > 0.5) {
-              // Hood: covers the whole head except a face opening, with a shaded rim for depth
-              float hoodM = smoothstep(1.25, 1.275, p.y);
-              vec2 fq = vec2(p.x / 0.60, (p.y - 1.50) / 0.34);
-              float fe = dot(fq, fq);
-              float hFront = smoothstep(0.0, 0.08, p.z);
-              float opening = (1.0 - smoothstep(0.96, 1.04, fe)) * hFront;
-              vec3 hoodCol = uOutfitHoodCol * mix(0.80, 1.0, max(smoothstep(1.0, 1.30, fe), 1.0 - hFront));
-              float hood = hoodM * (1.0 - opening);
-              if (uOutfitTeeth > 0.5) {
-                // A row of teeth hanging from the upper edge of the opening
-                float tz = abs(fract(p.x * 4.4 + 0.5) - 0.5) * 2.0;
-                float teeth = step(0.02, fq.y) * hFront * step(1.0 - 0.46 * tz * smoothstep(0.02, 0.4, fq.y), fe) * (1.0 - step(1.0, fe));
-                hoodCol = mix(hoodCol, vec3(1.0), teeth);
-                hood = max(hood, teeth * hoodM);
-              }
-              clothCol = mix(clothCol, hoodCol, hoodM);
-              cloth = max(cloth, hood);
-            }
-          #endif
-          #ifdef EAR
-            if (uOutfitHood > 0.5) {
-              // The ears sit inside ear-shaped pockets of the hood
-              cloth = 1.0;
-              // (hood colour at the base so the crown stays one piece, ear colour further up)
-              clothCol = mix(uOutfitHoodCol, uOutfitEarCol, smoothstep(0.06, 0.15, abs(p.y)));
             }
           #endif
           #ifdef ARM

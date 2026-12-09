@@ -13,7 +13,7 @@ export type FestiveOutfitId =
   | 'panda';
 
 /** What sits on top of a hooded onesie. */
-export type HoodDecor = 'fin' | 'spikes' | 'bunny-ears' | 'none';
+export type HoodDecor = 'fin' | 'spikes' | 'bunny-ears' | 'panda' | 'none';
 
 export interface FestiveOutfitSpec {
   id: FestiveOutfitId;
@@ -45,7 +45,7 @@ export const FESTIVE_OUTFITS: readonly FestiveOutfitSpec[] = [
   { id: 'shark', style: 4, main: '#7f9fc9', trim: '#f4f7fb', accent: '#5d7fae', hood: '#7f9fc9', ear: '#7f9fc9', decor: 'fin', teeth: true },
   { id: 'dino', style: 5, main: '#7fb069', trim: '#f3ecc0', accent: '#f6c945', hood: '#7fb069', ear: '#7fb069', decor: 'spikes', teeth: true },
   { id: 'bunny', style: 6, main: '#f9bfd0', trim: '#fff5f8', accent: '#f48fb1', hood: '#f9bfd0', ear: '#f9bfd0', decor: 'bunny-ears', teeth: false },
-  { id: 'panda', style: 7, main: '#1d1d22', trim: '#f6f6f2', accent: '#1d1d22', hood: '#f6f6f2', ear: '#1d1d22', decor: 'none', teeth: false },
+  { id: 'panda', style: 7, main: '#1d1d22', trim: '#f6f6f2', accent: '#1d1d22', hood: '#f6f6f2', ear: '#1d1d22', decor: 'panda', teeth: false },
 ];
 
 export function getFestiveOutfit(id: string | null | undefined): FestiveOutfitSpec | null {
