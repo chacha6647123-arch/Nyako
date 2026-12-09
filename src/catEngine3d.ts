@@ -1401,6 +1401,13 @@ function createResilientWebGLRenderer(canvas: HTMLCanvasElement): THREE.WebGLRen
  * Sculpted directly from KuroCat's iconic continuous BODY_SLICES mochi-pear silhouette
  * (NO KeyCat white sticker rim, NO bobblehead neck seam, NO tall KeyCat ears, NO wired mouse).
  */
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+/** All-fours pose: how far the body slides back / lifts, and where the feet tread (fore-aft from the hips). */
+const QUAD_BACK = 0.72;
+const QUAD_LIFT = 0.27;
+const QUAD_FRONT_Z = 1.02;
+const QUAD_HIND_Z = 0.18;
+
 export class KuroCatEngine3D {
   public showKeyBubbles = true;
   public privacyMode = false;
@@ -1943,6 +1950,8 @@ export class KuroCatEngine3D {
   private danceCrouch = 0;
   private danceSpin = 0;
   private danceStride = 0;
+  private danceGallop = 0;
+  private danceRock = 0;
   private dancePitch = 0;
   private danceRunPhase = 0;
   private danceStyle: DanceStyle = 0;
@@ -3745,6 +3754,27 @@ export class KuroCatEngine3D {
 
   private sinkWeight(y: number): number {
     return smoothstep(0.18, BODY_H, y);
+  }
+
+  /**
+   * Where one foot belongs while the cat goes on all fours, in the body's own (tipped-forward) frame.
+   * The path is worked out level with the floor: swing forward through the air, push back along the ground.
+   */
+  private quadFoot(front: boolean, sd: number, restY: number, out: THREE.Vector3): THREE.Vector3 {
+    const g = this.danceGallop;
+    // Walk: diagonal pairs move together. Gallop: front pair lands, then the hind pair.
+    const walkPh = front === sd > 0 ? 0 : Math.PI;
+    const gallopPh = front ? Math.PI + (sd > 0 ? 0.75 : 0.2) : sd > 0 ? 0.55 : 0;
+    const ph = this.danceRunPhase + mix(walkPh, gallopPh, g);
+    const stride = this.danceStride * (front ? 1.05 : 1);
+    const floor = -this.watchStand / Math.max(0.01, this.catRoot.scale.y) - QUAD_LIFT;
+    return out
+      .set(
+        sd * (front ? 0.2 : 0.24),
+        floor + restY + 0.6 * stride * Math.max(0, Math.cos(ph)),
+        (front ? QUAD_FRONT_Z : QUAD_HIND_Z) + stride * Math.sin(ph),
+      )
+      .applyAxisAngle(X_AXIS, -this.catRoot.rotation.x);
   }
 
   private attachLocal(local: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
@@ -8835,7 +8865,7 @@ export class KuroCatEngine3D {
     const danceMix = smoothstep(0, 1, this.danceAmt);
     // Dance clock: two beats a second; each move lasts eight beats
     // Running is a quick scamper, much faster than any dance beat
-    if (this.danceAmt > 0) this.danceClock += dt * (1 + 0.9 * clamp(this.danceStride / 0.3, 0, 1));
+    if (this.danceAmt > 0) this.danceClock += dt * mix(1, 0.8 + 0.7 * this.danceGallop, clamp(this.danceStride / 0.2, 0, 1));
     else this.danceClock = 0;
     const danceBeat = this.danceClock * 2;
     const danceSeg = Math.floor(danceBeat / 8);
@@ -8848,11 +8878,22 @@ export class KuroCatEngine3D {
     this.danceKnee = danceMix * danceBodyNow.knee;
     this.danceCrouch += (danceMix * danceBodyNow.crouch - this.danceCrouch) * approach(8, dt);
     // ...and bouncy: a springy hop with every footfall
-    const danceBounce = danceMix * (0.085 + 0.11 * clamp(this.danceStride / 0.3, 0, 1)) * Math.abs(Math.sin(Math.PI * danceBeat));
+    const runAmt = clamp(this.danceStride / 0.2, 0, 1);
+    const danceBounce =
+      danceMix *
+      mix(
+        0.085 * Math.abs(Math.sin(Math.PI * danceBeat)),
+        // Walking barely bobs; a gallop has one big springy leap per stride
+        mix(0.025 * Math.abs(Math.sin(Math.PI * 2 * danceBeat)), 0.2 * Math.max(0, Math.sin(Math.PI * 2 * danceBeat + 0.5)), this.danceGallop),
+        runAmt,
+      );
     this.danceSpin = danceMix * (Math.PI * 2 * danceBodyNow.spin + (danceBodyNow.turn ?? 0));
     this.danceStride = danceMix * (danceBodyNow.stride ?? 0);
     this.dancePitch += (danceMix * (danceBodyNow.pitch ?? 0) - this.dancePitch) * approach(8, dt);
     this.danceRunPhase = Math.PI * 2 * danceBeat;
+    this.danceGallop += (danceMix * (danceBodyNow.gallop ?? 0) - this.danceGallop) * approach(4, dt);
+    // Galloping rocks the body: nose down as the front paws land, rump down as the hind legs gather
+    this.danceRock = 0.14 * this.danceGallop * runAmt * Math.sin(this.danceRunPhase - 0.6);
     // Stand up on splayed hind legs while lifting
     const standStill = 0.46 * watchLift * (1 - 0.42 * this.danceCrouch);
     this.watchStand = standStill + danceBounce;
@@ -8992,7 +9033,17 @@ export class KuroCatEngine3D {
     // Running leans the body forward along the way it faces (turn first, then lean)
     const leaning = this.dancePitch > 0.001;
     this.catRoot.rotation.order = leaning ? 'YXZ' : 'XYZ';
-    this.catRoot.rotation.x = leaning ? this.dancePitch : 0;
+    this.catRoot.rotation.x = leaning ? this.dancePitch + this.danceRock : 0;
+    const quad = clamp(this.dancePitch / 1.0, 0, 1);
+    if (quad > 0.001) {
+      // On all fours the body lies forward from its feet: slide it back so the cat stays centred, and up onto its legs
+      const sc = this.catRoot.scale.y;
+      const yaw = this.catRoot.rotation.y;
+      this.catRoot.position.x -= Math.sin(yaw) * QUAD_BACK * sc * quad;
+      this.catRoot.position.z -= Math.cos(yaw) * QUAD_BACK * sc * quad;
+      this.catRoot.position.y += QUAD_LIFT * sc * quad;
+      this.catRoot.updateMatrixWorld(true);
+    }
     if (this.danceAmt > 0 || this.danceBallMesh?.visible) {
       // Basketball prop for the routines that use one
       const floorLocal = -this.watchStand / Math.max(0.01, this.catRoot.scale.y);
@@ -9036,6 +9087,12 @@ export class KuroCatEngine3D {
         hp.mesh.position.y -= this.watchStand / Math.max(0.01, this.catRoot.scale.y);
         // Dance steps: the feet take turns lifting on the beat
         hp.mesh.position.y += 0.11 * this.danceStep * Math.max(0, this.danceSway * Math.sign(hp.baseX));
+        if (quad > 0.001) {
+          const sd = hp.baseX > 0 ? 1 : -1;
+          this.quadFoot(false, sd, hp.baseY, this.tmpV2);
+          hp.mesh.position.lerp(this.tmpV2, quad);
+          hp.mesh.rotation.x -= this.catRoot.rotation.x * quad;
+        }
       }
     }
     if (this.watchLegs.length) {
@@ -9249,7 +9306,8 @@ export class KuroCatEngine3D {
         ? Math.sin((1 - dizzyRem / 0.42) * Math.PI * 6) * 0.24 * (dizzyRem / 0.42)
         : 0;
 
-    this.headRot.pitch = this.sPitch.step(targetPitch, dt);
+    // (on all fours the head lifts back up to look where it is going)
+    this.headRot.pitch = this.sPitch.step(targetPitch, dt) - 1.02 * this.dancePitch - 0.6 * this.danceRock;
     this.headRot.yaw = this.sYaw.step(targetYaw, dt);
     this.headRot.roll =
       this.sRoll.step(targetRoll, dt) + wakeShake + this.boopShake + dizzyRecoveryShake - 0.14 * clamp(this.danceLean, -1.2, 1.2);
@@ -9652,7 +9710,16 @@ export class KuroCatEngine3D {
       const runTail = clamp(this.danceStride / 0.3, 0, 1);
       if (runTail > 0.001) {
         // Running: the tail streams out straight behind the body, bobbing with each stride
-        tmpTail.set(0.04 * Math.sin(this.danceRunPhase + w * 2.2) * w, 0.34 + 0.42 * w + 0.07 * Math.sin(this.danceRunPhase * 0.5 + w * 3) * w, -0.42 - 0.8 * w);
+        // (worked out level with the floor, then turned into the tipped-forward body's own frame)
+        tmpTail
+          .set(
+            0.05 * Math.sin(this.danceRunPhase + w * 2.2) * w,
+            0.1 * w + 0.62 * w * w + 0.06 * Math.sin(this.danceRunPhase + w * 3) * w,
+            -0.62 * w,
+          )
+          .applyAxisAngle(X_AXIS, -this.catRoot.rotation.x);
+        tmpTail.y += 0.3;
+        tmpTail.z -= 0.42;
         pt.lerp(tmpTail, runTail);
       }
       this.attachLocal(pt, attached);
@@ -9867,8 +9934,14 @@ export class KuroCatEngine3D {
           const beside = smoothstep(0.95, 1.25, this.tmpV1.y);
           this.tmpV1.x = sd * Math.max(sd * this.tmpV1.x, 1.16 * beside);
         }
+        const quadPaw = clamp(this.dancePitch / 1.0, 0, 1);
+        if (quadPaw > 0.001) {
+          // On all fours the front paws walk on the floor too
+          this.quadFoot(true, sd, 0.1, this.tmpV2);
+          this.tmpV1.lerp(this.tmpV2, quadPaw);
+        }
         this.tmpV1.applyMatrix4(this.catRoot.matrixWorld);
-        paw.pos.lerp(this.tmpV1, approach(13, dt));
+        paw.pos.lerp(this.tmpV1, approach(mix(13, 34, quadPaw), dt));
         paw.spring.x.copy(paw.pos);
         paw.spring.v.set(0, 0, 0);
         paw.last.copy(paw.pos);

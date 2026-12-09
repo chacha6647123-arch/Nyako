@@ -21,6 +21,11 @@ let chaseHeading = 0;
 export function setChaseHeading(heading: number): void {
   chaseHeading = Math.max(-1, Math.min(1, heading));
 }
+/** How hard the chasing cat is going: 0 an easy walk .. 1 a flat-out gallop. */
+let chaseGait = 1;
+export function setChaseGait(gait: number): void {
+  chaseGait = Math.max(0, Math.min(1, gait));
+}
 const BALL_STYLE = 1;
 export const DANCE_BALL_RADIUS = 0.2;
 
@@ -43,6 +48,8 @@ export interface DanceBody {
   knee: number;
   /** Running only: how far the body turns to face the way it runs, in radians (+ = screen right). */
   turn?: number;
+  /** Running only: 0 walking gait .. 1 galloping gait. */
+  gallop?: number;
   /** Running only: length of the fore-and-aft stride of the feet. */
   stride?: number;
   /** Running only: forward lean of the whole body, in radians. */
@@ -75,10 +82,21 @@ function midSpin(beat: number): number {
 export function danceBody(style: DanceStyle, move: number, beat: number): DanceBody {
   const sway = Math.sin(Math.PI * beat);
   if (style === CHASE_STYLE) {
-    // A proper run: the body turns side-on to face the way it is going and leans forward, the feet
-    // close together striding fore and aft instead of stepping on the spot
+    // Down on all fours like a real cat: the body turns side-on to the way it is going and drops level,
+    // walking with diagonal pairs of legs when slow and bounding (front pair, then hind pair) when fast
     const facing = Math.max(-1, Math.min(1, chaseHeading * 2.2));
-    return { lean: 0, step: 0, spin: 0, crouch: 0.25, knee: 0, turn: 1.05 * facing, stride: 0.34, pitch: 0.26 * Math.abs(facing) };
+    const quad = smooth(Math.abs(facing));
+    return {
+      lean: 0,
+      step: 0,
+      spin: 0,
+      crouch: 0.25,
+      knee: 0,
+      turn: 1.12 * facing,
+      stride: (0.2 + 0.16 * chaseGait) * (0.35 + 0.65 * quad),
+      pitch: 1.12 * quad,
+      gallop: chaseGait,
+    };
   }
   if (style === 1) {
     // Low and bouncy while dribbling, a big sideways roll for the strap pull, a twirl to finish

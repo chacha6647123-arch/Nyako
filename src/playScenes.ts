@@ -1,4 +1,4 @@
-import { CHASE_STYLE, DANCE_STYLE_COUNT, setChaseHeading } from './danceMoves';
+import { CHASE_STYLE, DANCE_STYLE_COUNT, setChaseGait, setChaseHeading } from './danceMoves';
 import './play.css';
 import { t } from './i18n';
 import {
@@ -1344,6 +1344,8 @@ export class PlayScenesController {
       this.chaseX = Math.max(r.minX, Math.min(r.maxX, this.chaseX + this.chaseVX * dt));
       this.chaseY = Math.max(r.minY, Math.min(r.maxY, this.chaseY + this.chaseVY * dt));
       this.placeChaseFish(now, dt);
+      // Gallop on the long dashes, ease down to a trot as the fish slows
+      setChaseGait((Math.hypot(this.chaseVX, this.chaseVY) / r.scale - 330) / 260);
       // Always side-on to the fish, even when the dash is mostly up or down the screen
       setChaseHeading(this.chaseFishU * Math.min(1, Math.hypot(this.chaseVX, this.chaseVY) / (220 * r.scale)));
     } else if (this.chasePhase === 'caught') {
@@ -1393,7 +1395,7 @@ export class PlayScenesController {
     const flip = Math.floor(phase / Math.PI) % 2 === 0 ? 1 : -1;
     const tease = Math.max(0, Math.sin(now / 370)) ** 6;
     // It keeps darting ahead and dropping back, just out of reach
-    const reach = 31 + 6 * Math.sin(now / 260) + 3 * Math.sin(now / 97);
+    const reach = 37 + 5 * Math.sin(now / 260) + 3 * Math.sin(now / 97);
     const left = 50 + u * reach;
     const top = 80 - 9 * hop - 17 * tease - 60 * over;
     fish.style.left = `${left.toFixed(2)}%`;
