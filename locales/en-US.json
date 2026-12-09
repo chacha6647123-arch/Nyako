@@ -600,6 +600,14 @@
     "menu_photo_save": "Save",
     "menu_photo_copied": "Copied to clipboard",
     "menu_photo_copy_fail": "Copy failed, use Save",
-    "menu_photo_empty": "Nothing was captured"
+    "menu_photo_empty": "Nothing was captured",
+    "menu_watch": "Watch",
+    "watch_start": "Let's watch together! I'll hold the phone~",
+    "watch_stop": "Done watching? I'll put it away",
+    "watch_react_1": "Hahahaha",
+    "watch_react_2": "Huh? And then what happens?",
+    "watch_react_3": "This part is great!",
+    "watch_react_4": "Getting a little sleepy…",
+    "watch_react_5": "One more episode, please~"
   }
 }

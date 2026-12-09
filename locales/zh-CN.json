@@ -600,6 +600,14 @@
     "menu_photo_save": "保存",
     "menu_photo_copied": "已复制到剪贴板",
     "menu_photo_copy_fail": "复制失败，请用保存",
-    "menu_photo_empty": "没有拍到画面"
+    "menu_photo_empty": "没有拍到画面",
+    "menu_watch": "陪看",
+    "watch_start": "一起看！我来扶着手机～",
+    "watch_stop": "不看啦？那我收起来咯",
+    "watch_react_1": "哈哈哈哈哈",
+    "watch_react_2": "咦？然后呢然后呢",
+    "watch_react_3": "这段好看！",
+    "watch_react_4": "看得有点困了…",
+    "watch_react_5": "再看一集嘛～"
   }
 }

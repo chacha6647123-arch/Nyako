@@ -356,3 +356,105 @@
 .play-hud {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
 }
+
+/* Watching videos together: a landscape phone on a stand, propped by one paw */
+.play-watch {
+  transform: translate(-50%, -50%) rotate(-3deg);
+  filter: drop-shadow(0 0.12em 0.18em rgba(0, 0, 0, 0.35));
+  animation: play-watch-in 0.35s ease-out;
+}
+@keyframes play-watch-in {
+  0% { opacity: 0; transform: translate(-50%, -30%) rotate(-3deg) scale(0.7); }
+  100% { opacity: 1; transform: translate(-50%, -50%) rotate(-3deg) scale(1); }
+}
+.play-watch-phone {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  box-sizing: border-box;
+  padding: 4.5%;
+  border-radius: 9% / 18%;
+  background: #1b1d24;
+  box-shadow: inset 0 0 0 1px #4a505e, 0 0 0.9em rgba(120, 190, 255, 0.45);
+}
+.play-watch-screen {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 5% / 10%;
+  overflow: hidden;
+  background: #0d1320;
+}
+.play-watch-scene {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 28% 62%, rgba(255, 214, 102, 0.95) 0 14%, transparent 15%),
+    radial-gradient(circle at 70% 40%, rgba(255, 126, 182, 0.9) 0 20%, transparent 21%),
+    linear-gradient(120deg, #2b6cff, #7ad7ff 45%, #9be36f);
+  background-size: 180% 180%, 160% 160%, 220% 220%;
+  animation: play-watch-video 7s ease-in-out infinite alternate;
+}
+@keyframes play-watch-video {
+  0% { background-position: 0% 0%, 100% 0%, 0% 50%; filter: hue-rotate(0deg) brightness(1); }
+  35% { background-position: 60% 40%, 20% 70%, 60% 50%; filter: hue-rotate(50deg) brightness(1.12); }
+  70% { background-position: 100% 10%, 60% 20%, 100% 50%; filter: hue-rotate(-40deg) brightness(0.9); }
+  100% { background-position: 30% 90%, 0% 100%, 40% 50%; filter: hue-rotate(110deg) brightness(1.05); }
+}
+.play-watch-bar {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 8%;
+  height: 5%;
+  min-height: 1.5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+}
+.play-watch-bar > span {
+  display: block;
+  height: 100%;
+  background: #ff4d5e;
+  animation: play-watch-progress 40s linear infinite;
+}
+@keyframes play-watch-progress {
+  0% { width: 2%; }
+  100% { width: 100%; }
+}
+.play-watch-cam {
+  position: absolute;
+  left: 1.6%;
+  top: 50%;
+  width: 1.6%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #4a505e;
+  transform: translateY(-50%);
+}
+.play-watch-stand {
+  position: absolute;
+  left: 10%;
+  top: 78%;
+  width: 80%;
+  height: auto;
+}
+.play-watch-paw {
+  position: absolute;
+  right: -9%;
+  top: 22%;
+  width: 20%;
+  height: auto;
+  animation: play-watch-grip 3.2s ease-in-out infinite;
+}
+@keyframes play-watch-grip {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-4%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .play-watch-scene,
+  .play-watch-paw {
+    animation: none;
+  }
+}

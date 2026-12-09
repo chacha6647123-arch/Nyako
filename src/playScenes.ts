@@ -55,6 +55,8 @@ export interface PlayHost {
   meow(kind: 'call' | 'chirp', delaySec?: number): void;
   sfx(kind: 'swat' | 'win' | 'notice' | 'shutter' | 'drops'): void;
   capturePhoto(): string | null;
+  /** Fill and outline colors of the current cat's paw, or null for characters without cat paws. */
+  getPawStyle(): { fill: string; line: string } | null;
   /** Attach DOM keyboard / pointer listeners (browser preview, where no global input hook exists). */
   domInputFallback: boolean;
 }
@@ -170,6 +172,11 @@ export class PlayScenesController {
 
   // Affinity
   private nextAffectionAt = 0;
+
+  // Watching videos together
+  private watching = false;
+  private watchEl: HTMLElement | null = null;
+  private nextWatchReactAt = 0;
 
   // Mini-games
   private game: MiniGame | null = null;
@@ -340,6 +347,15 @@ export class PlayScenesController {
   private runCommand(action: PlayAction): void {
     if (action === 'stop') {
       this.stopGame(true);
+      if (this.watching) this.toggleWatch();
+      return;
+    }
+    if (action === 'watch') {
+      if (!this.watching && this.host.isBusy()) {
+        this.say(t('play.busy'), 4000, true);
+        return;
+      }
+      this.toggleWatch();
       return;
     }
     if (action === 'photo') {
@@ -553,6 +569,7 @@ export class PlayScenesController {
       this.startSnack();
     }
 
+    this.watchTick(now);
     this.nightTick(now, idleMs);
     this.affectionTick(now, active);
     this.checkDailyGift();
@@ -598,6 +615,23 @@ export class PlayScenesController {
     } else if (!wantGrass && this.grassEl && !this.grassBusy) {
       this.grassEl.remove();
       this.grassEl = null;
+    }
+
+    const wantWatch = this.watching && !busy;
+    if (wantWatch && !this.watchEl) {
+      this.watchEl = this.buildWatchProp();
+      this.layer.appendChild(this.watchEl);
+    } else if (!wantWatch && this.watchEl) {
+      this.watchEl.remove();
+      this.watchEl = null;
+    }
+    if (this.watchEl) {
+      const a = this.getAnchors();
+      const { w } = this.stageSize();
+      const width = clamp(w * 0.3, 64, 240);
+      this.watchEl.style.width = `${width}px`;
+      this.watchEl.style.left = `${a.bodyCx}px`;
+      this.watchEl.style.top = `${a.bodyCy + width * 0.06}px`;
     }
 
     const wantNight = this.settings.night && !busy && this.isNight();
@@ -959,6 +993,62 @@ export class PlayScenesController {
     this.addAffinity(points);
   }
 
+  // ---------------------------------------------------------------- 14. watching videos together
+
+  private toggleWatch(): void {
+    this.watching = !this.watching;
+    if (this.watching) {
+      this.nextWatchReactAt = performance.now() + (20 + Math.random() * 15) * 1000;
+      this.state.lastInteractAt = Date.now();
+      this.host.meow('chirp');
+      this.host.getTarget()?.triggerCuriousDemo(this.dur(2.2));
+      this.say(t('play.watch_start'), 4500, true);
+    } else {
+      this.say(t('play.watch_stop'), 3500, true);
+    }
+    this.syncPassiveProps();
+  }
+
+  /** A landscape phone on a stand in front of the cat, with one paw propping it up from the side. */
+  private buildWatchProp(): HTMLElement {
+    const prop = el('div', 'play-watch');
+    const paw = this.host.getPawStyle();
+    prop.innerHTML =
+      '<svg class="play-watch-stand" viewBox="0 0 120 30" aria-hidden="true">' +
+      '<path d="M60 0 L44 24 H76 Z" fill="#8d96a8"/>' +
+      '<rect x="26" y="21" width="68" height="8" rx="4" fill="#c9cfdb"/>' +
+      '<rect x="34" y="16" width="52" height="7" rx="3.5" fill="#aeb6c5"/>' +
+      '</svg>' +
+      '<div class="play-watch-phone">' +
+      '<div class="play-watch-screen">' +
+      '<span class="play-watch-scene"></span>' +
+      '<span class="play-watch-bar"><span></span></span>' +
+      '</div>' +
+      '<span class="play-watch-cam"></span>' +
+      '</div>' +
+      (paw
+        ? '<svg class="play-watch-paw" viewBox="0 0 34 44" aria-hidden="true">' +
+          `<path d="M30 6 C14 2 3 10 3 22 C3 34 14 42 30 38 Z" fill="${paw.fill}" stroke="${paw.line}" stroke-width="1.6"/>` +
+          `<path d="M5 16 H15 M4 23 H16 M6 30 H15" stroke="${paw.line}" stroke-width="1.6" stroke-linecap="round" fill="none"/>` +
+          '</svg>'
+        : '');
+    return prop;
+  }
+
+  private watchTick(now: number): void {
+    if (!this.watching || !this.watchEl || this.alertKind || this.snackEl || now < this.nextWatchReactAt) return;
+    this.nextWatchReactAt = now + (28 + Math.random() * 30) * 1000;
+    const target = this.host.getTarget();
+    const pick = 1 + Math.floor(Math.random() * 5);
+    if (pick === 1 || pick === 3) this.happy(2.4);
+    else if (pick === 2) target?.triggerCuriousDemo(this.dur(2.6));
+    else if (pick === 4) target?.triggerYawnDemo?.();
+    else target?.triggerKneadDemo?.();
+    this.say(t(`play.watch_react_${pick}`), 4000);
+    // Watching together is quality time too
+    this.companionSec += 20;
+  }
+
   // ---------------------------------------------------------------- 12. souvenir photo
 
   private takePhoto(): void {
@@ -978,7 +1068,7 @@ export class PlayScenesController {
 
   // ---------------------------------------------------------------- mini-games: shared
 
-  private startGame(game: Exclude<PlayAction, 'stop' | 'photo' | 'water-test'>): void {
+  private startGame(game: MiniGame): void {
     if (this.game) this.stopGame(true);
     this.dismissAlert(false);
     this.endSnack();
