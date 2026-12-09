@@ -1120,12 +1120,16 @@ export class KuroCatEngine {
     const base = this.getBaseViewportTransform();
     if (this.watchAmt <= 0.004) return base;
     const wa = this.watchAmt * this.watchAmt * (3 - 2 * this.watchAmt);
-    const k = 1 - 0.29 * wa;
+    // Dancing needs far less room than the overhead TV does
+    const room = wa * (0.3 + 0.7 * Math.min(1, this.tvAmt / Math.max(0.001, this.watchAmt)));
+    const k = 1 - 0.29 * room;
     const footY = this.catBaseY + 12 + WATCH_STAND_DROP * wa;
-    const footTarget = footY + (this.logicalH - 16 - footY) * wa;
+    const footTarget = footY + (this.logicalH - 16 - footY) * room;
+    const dance = this.danceAmt;
+    const sway = dance * Math.sin(Math.PI * this.danceBeat());
     return {
-      offsetX: base.offsetX + base.uniformScale * this.catCenterX * (1 - k),
-      offsetY: base.offsetY + base.uniformScale * (footTarget - k * footY),
+      offsetX: base.offsetX + base.uniformScale * (this.catCenterX * (1 - k) + 9 * sway * k),
+      offsetY: base.offsetY + base.uniformScale * (footTarget - k * footY - 8 * Math.abs(sway) * k),
       uniformScale: base.uniformScale * k,
     };
   }
@@ -2262,6 +2266,25 @@ export class KuroCatEngine {
     this.wakeAction();
   }
 
+  /** Dance mode: the cat stands up, puts the desk away and dances through a few moves. */
+  public setDanceActive(active: boolean): void {
+    const next = Boolean(active);
+    if (next === this.danceActive) return;
+    this.danceActive = next;
+    if (next) this.danceStartMs = performance.now();
+    this.wakeAction();
+  }
+
+  /** Skip to the next dance move (e.g. when the cat is tapped mid-dance). */
+  public nextDanceMove(): void {
+    this.danceMoveOffset = (this.danceMoveOffset + 1) % 3;
+  }
+
+  /** Two beats a second since the dance started. */
+  private danceBeat(): number {
+    return (performance.now() - this.danceStartMs) / 500;
+  }
+
   /**
    * Bottom-centre of the TV frame, just above the ears. Fixed to the layout (not to the head or body),
    * so the TV stays rock-steady while the cat breathes, sways and reacts underneath it.
@@ -2520,6 +2543,11 @@ export class KuroCatEngine {
   private gamepadActive = false;
   private watchTvActive = false;
   private watchAmt = 0;
+  private tvAmt = 0;
+  private danceActive = false;
+  private danceAmt = 0;
+  private danceStartMs = 0;
+  private danceMoveOffset = 0;
   private festiveOutfit: FestiveOutfitSpec | null = null;
   private fishing2dHook: Fishing2DHook | null = null;
   private fishing2dPose: Fishing2DPose | null = null;
@@ -5938,6 +5966,29 @@ export class KuroCatEngine {
       const a = this.getWatchTv2DAnchor();
       paw.target = { x: a.cx + sideSign * 100, y: a.cy + 12 };
     } else if (
+      this.danceActive &&
+      !this.isAnimeSprite2DBreed() &&
+      !this.privacyMode &&
+      !this.asleep
+    ) {
+      paw.mode = 'gamepad';
+      const beat = this.danceBeat();
+      const sway = Math.sin(Math.PI * beat);
+      const move = (Math.floor(beat / 8) + this.danceMoveOffset) % 3;
+      const cx = this.catCenterX;
+      const by = this.catBaseY;
+      if (move === 0) {
+        // Both paws overhead, waving side to side together
+        paw.target = { x: cx + sideSign * 76 + 32 * sway, y: by - 214 + 8 * Math.cos(Math.PI * 2 * beat) };
+      } else if (move === 1) {
+        // Disco: one paw points up while the other swings down, swapping every beat
+        const up = 0.5 + 0.5 * Math.tanh(2.6 * sway) * sideSign;
+        paw.target = { x: cx + sideSign * (112 - 10 * up), y: by - 92 - 132 * up };
+      } else {
+        // Shimmy with both paws stretched out
+        paw.target = { x: cx + sideSign * 124, y: by - 150 + 16 * Math.sin(Math.PI * 2 * beat) * sideSign };
+      }
+    } else if (
       this.gamepadActive &&
       !this.isAnimeSprite2DBreed() &&
       !this.privacyMode &&
@@ -6147,8 +6198,15 @@ export class KuroCatEngine {
 
     ctx.save();
     // Ease the watch-together reframing (applied inside getViewportTransform)
-    this.watchAmt += ((this.watchTvActive ? 1 : 0) - this.watchAmt) * 0.16;
-    if (this.watchAmt < 0.004 && !this.watchTvActive) this.watchAmt = 0;
+    const standing = this.watchTvActive || this.danceActive;
+    this.watchAmt += ((standing ? 1 : 0) - this.watchAmt) * 0.16;
+    if (this.watchAmt < 0.004 && !standing) this.watchAmt = 0;
+    this.tvAmt += ((this.watchTvActive ? 1 : 0) - this.tvAmt) * 0.16;
+    if (this.tvAmt < 0.004 && !this.watchTvActive) this.tvAmt = 0;
+    this.danceAmt += ((this.danceActive ? 1 : 0) - this.danceAmt) * 0.14;
+    // A dancing or TV-holding cat counts as active, so it never dozes off mid-pose
+    if (standing) this.lastActionAt = Math.max(this.lastActionAt, performance.now());
+    if (this.danceAmt < 0.004 && !this.danceActive) this.danceAmt = 0;
     const { offsetX, offsetY, uniformScale } = this.getViewportTransform();
     ctx.translate(offsetX, offsetY);
     ctx.scale(uniformScale, uniformScale);
@@ -6243,6 +6301,8 @@ export class KuroCatEngine {
       // Layer 2: Mini mouse & mechanical keyboard (slide & fade cleanly away in Edge Peek Mode)
       if (peekP < 0.78 && this.watchTvActive) {
         this.drawWatchTv2D(ctx, peekP);
+      } else if (peekP < 0.78 && this.danceActive) {
+        // Desk is put away while dancing
       } else if (peekP < 0.78) {
         ctx.save();
         if (peekP > 0.01) {
@@ -6408,6 +6468,8 @@ export class KuroCatEngine {
       if (peekP < 0.78 && this.plazaSprite2d.shouldShowKeyboard()) {
         if (this.watchTvActive) {
           this.drawWatchTv2D(ctx, peekP);
+        } else if (this.danceActive) {
+          // Desk is put away while dancing
         } else if (this.gamepadActive) {
           this.drawGamepad2D(ctx, peekP);
         } else {
@@ -6445,7 +6507,7 @@ export class KuroCatEngine {
       }
 
       // Layer 4: Keycap bubbles & mouse click badges
-      if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && !this.watchTvActive && peekP < 0.4) {
+      if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && !this.watchTvActive && !this.danceActive && peekP < 0.4) {
         this.drawKeyBubbles(ctx);
         this.drawMouseBadges(ctx);
       }
@@ -6498,7 +6560,7 @@ export class KuroCatEngine {
       };
       this.fishing2dHook.drawBackground(fishingRc);
     } else if (peekP < 0.78) {
-      if (this.watchTvActive) {
+      if (this.watchTvActive || this.danceActive) {
         // Desk is put away; the overhead TV is drawn just under the paws (Layer 4)
       } else if (this.gamepadActive) {
         this.drawGamepad2D(ctx, peekP);
@@ -6548,7 +6610,8 @@ export class KuroCatEngine {
             hip.x + sg * 24,
             hip.y - 14,
             hip.x + sg * (24 + 30 * wa),
-            hip.y + 6 + WATCH_STAND_DROP * wa,
+            // Dance steps: the feet take turns lifting on the beat
+            hip.y + 6 + WATCH_STAND_DROP * wa - 12 * Math.max(0, this.danceAmt * Math.sin(Math.PI * this.danceBeat()) * sg),
             0.3,
             false,
           );
@@ -6595,7 +6658,7 @@ export class KuroCatEngine {
         drawCollarNameTag();
       }
       // Layer 4: True-scale velvety cat paws (tapered idle legs / Plan A gamepad paws / edge-gripping peek paws / poking / grooming / hugging Churu treat / covering eyes in privacy mode!)
-      if (!fishingRc && !this.gamepadActive && !this.watchTvActive && this.tabletActive && peekP < 0.78) {
+      if (!fishingRc && !this.gamepadActive && !this.watchTvActive && !this.danceActive && this.tabletActive && peekP < 0.78) {
         this.drawTabletStylus(ctx, peekP);
       }
       if (!fishingRc && this.treatPopScale > 0.01 && peekP < 0.35) {
@@ -6644,7 +6707,7 @@ export class KuroCatEngine {
     }
 
     // Layer 5: Organic bouncing 3D keycap bubbles & crisp mouse click badges (hidden while peeking, fishing, or holding gamepad)
-    if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && !this.watchTvActive && !fishingRc && peekP < 0.4) {
+    if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && !this.watchTvActive && !this.danceActive && !fishingRc && peekP < 0.4) {
       this.drawKeyBubbles(ctx);
       this.drawMouseBadges(ctx);
     }

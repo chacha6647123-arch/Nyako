@@ -81,7 +81,7 @@ export const DEFAULT_PLAY_STATE: PlayState = {
   tapPoints: 0,
 };
 
-export type PlayAction = 'teaser' | 'yarn' | 'rps' | 'rhythm' | 'watch' | 'photo' | 'stop' | 'water-test';
+export type PlayAction = 'teaser' | 'yarn' | 'rps' | 'rhythm' | 'watch' | 'dance' | 'photo' | 'stop' | 'water-test';
 
 export type PlayMessage =
   | { type: 'cmd'; action: PlayAction }

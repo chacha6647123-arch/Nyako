@@ -1920,6 +1920,15 @@ export class KuroCatEngine3D {
   private watchTvActive = false;
   private festiveOutfitId: string | null = null;
   private watchAmt = 0;
+  /** How much of the standing pose is the TV lift (the rest is dancing). */
+  private tvAmt = 0;
+  // Dance mode: same standing pose as watch-together, but the paws and hips move to the beat
+  private danceActive = false;
+  private danceAmt = 0;
+  private danceClock = 0;
+  private danceMoveOffset = 0;
+  private danceSway = 0;
+  private danceSpin = 0;
   private watchTv: THREE.Group | null = null;
   private watchSparks: THREE.Mesh[] = [];
   private watchLegs: Array<{ s: -1 | 1; limb: SimpleLimb3D; hip: THREE.Vector3; foot: THREE.Vector3 }> = [];
@@ -4191,6 +4200,7 @@ export class KuroCatEngine3D {
       (this.sleepAmt > 0.02 && this.sleepAmt < 0.98) ||
       (this.knitAmt > 0.01 && this.knitAmt < 0.96) ||
       this.watchTvActive ||
+      this.danceActive ||
       this.watchAmt > 0.01 ||
       this.thinkAmt > 0.02 ||
       this.agentThinking ||
@@ -5372,6 +5382,20 @@ export class KuroCatEngine3D {
     this.wake();
   }
 
+  /** Dance mode: the cat stands up, puts the desk away and dances through a few moves. */
+  public setDanceActive(active: boolean): void {
+    const next = Boolean(active);
+    if (next === this.danceActive) return;
+    this.danceActive = next;
+    if (next) this.ensureWatchTv();
+    this.wake();
+  }
+
+  /** Skip to the next dance move (e.g. when the cat is tapped mid-dance). */
+  public nextDanceMove(): void {
+    this.danceMoveOffset = (this.danceMoveOffset + 1) % 3;
+  }
+
   private ensureWatchTv(): THREE.Group {
     if (this.watchTv) return this.watchTv;
     // Local origin = bottom-centre of the TV frame, so the paws can grip the two little feet below it
@@ -6381,7 +6405,7 @@ export class KuroCatEngine3D {
     this.sPitch.kick(0.75 * impulseScale);
     this.activeCustomAdapter?.onKeyDown?.(keyWorld, paw.side, false);
     this.nameTag3d.onTypingImpulse(paw.side);
-    if (this.showKeyBubbles && !this.watchTvActive) {
+    if (this.showKeyBubbles && !this.watchTvActive && !this.danceActive) {
       this.spawnKeyPopup(k.spec.id, bubble, paw.side);
     }
   }
@@ -7761,7 +7785,7 @@ export class KuroCatEngine3D {
     this.desk.setKeyDown(keyId, true);
     this.sSquash.kick(0.24 * impulseScale);
     this.activeCustomAdapter?.onKeyDown?.(this.desk.keyTopWorld(keyId, this.tmpV2), 1, true);
-    if (this.showKeyBubbles && !this.watchTvActive) {
+    if (this.showKeyBubbles && !this.watchTvActive && !this.danceActive) {
       this.spawnKeyPopup(keyId, bubbleLabel, 1);
     }
     window.setTimeout(() => {
@@ -7863,7 +7887,7 @@ export class KuroCatEngine3D {
     const layoutId = this.desk.getLayoutId();
     const tabletPad = this.desk.isTabletActive() ? 1 : 0;
     const padVisible = this.desk.pad.enabled && !this.desk.isTabletActive() && !this.desk.isGamepadActive();
-    const camKey = `${padVisible ? 1 : 0}|${effAz.toFixed(4)}|${el.toFixed(4)}|${layoutId}|${tabletPad}|${this.camera.aspect.toFixed(4)}|${this.renderScale.toFixed(3)}|${this.watchAmt.toFixed(3)}`;
+    const camKey = `${padVisible ? 1 : 0}|${effAz.toFixed(4)}|${el.toFixed(4)}|${layoutId}|${tabletPad}|${this.camera.aspect.toFixed(4)}|${this.renderScale.toFixed(3)}|${this.watchAmt.toFixed(3)}|${this.tvAmt.toFixed(3)}`;
     if (camKey !== this.lastCamKey) {
       this.lastCamKey = camKey;
       const baseDist = layoutId === '108' ? 9.7 : layoutId === '98' ? 8.95 : 8.1;
@@ -7871,7 +7895,9 @@ export class KuroCatEngine3D {
       const tanHalfFov = Math.tan((this.camera.fov * Math.PI) / 360);
       const aspectFitDist = reqHalfW / (tanHalfFov * Math.max(0.55, this.camera.aspect));
       // Watch-together: pull back and tilt up so the TV lifted overhead fits where the desk used to be
-      const watchFrame = smoothstep(0, 1, this.watchAmt);
+      // Dancing needs far less headroom than the TV does
+      const watchFrame =
+        smoothstep(0, 1, this.watchAmt) * mix(0.36, 1, clamp(this.tvAmt / Math.max(0.001, this.watchAmt), 0, 1));
       const dist = (Math.max(baseDist, aspectFitDist) / Math.max(0.25, this.renderScale)) * (1 + 0.52 * watchFrame);
       const lookAt = this.tmpV1.copy(this.camAnchor);
       lookAt.y += 1.52 * watchFrame;
@@ -8044,6 +8070,8 @@ export class KuroCatEngine3D {
     const idleSec = t - this.lastInput;
     const blockingSleep =
       this.agentThinking ||
+      this.watchTvActive ||
+      this.danceActive ||
       scruffWanted ||
       dizzyActive ||
       peekWanted ||
@@ -8197,11 +8225,12 @@ export class KuroCatEngine3D {
     const cross = clamp(this.sCross.step(this.isCross ? 1 : 0, dt), 0, 1);
 
     // Calm idle fidgets & feline life vignettes (doze, yawn, stretch, groom, knead!)
-    if (isNaiwa || this.agentThinking) this.idleAct = null;
+    if (isNaiwa || this.agentThinking || this.danceActive) this.idleAct = null;
     if (this.idleAct && t > this.idleAct.t0 + this.idleAct.dur) this.idleAct = null;
     if (
       !isNaiwa &&
       !this.agentThinking &&
+      !this.danceActive &&
       !this.idleAct &&
       !this.asleep &&
       !this.knittingActive &&
@@ -8400,21 +8429,49 @@ export class KuroCatEngine3D {
     // Watch-together: the desk is put away and a TV rises overhead, gripped by both paws
     const watchHolding =
       this.watchTvActive && !this.asleep && !this.privacyMode && !this.treatActive && scruff < 0.12 && peek < 0.25;
-    this.watchAmt += ((watchHolding ? 1 : 0) - this.watchAmt) * approach(watchHolding ? 9 : 16, dt);
-    if (this.watchAmt < 0.003 && !watchHolding) this.watchAmt = 0;
+    const danceHolding =
+      this.danceActive &&
+      !watchHolding &&
+      !this.asleep &&
+      !this.privacyMode &&
+      !this.treatActive &&
+      scruff < 0.12 &&
+      peek < 0.25;
+    const poseHolding = watchHolding || danceHolding;
+    this.watchAmt += ((poseHolding ? 1 : 0) - this.watchAmt) * approach(poseHolding ? 9 : 16, dt);
+    if (this.watchAmt < 0.003 && !poseHolding) this.watchAmt = 0;
+    this.tvAmt += ((watchHolding ? 1 : 0) - this.tvAmt) * approach(watchHolding ? 9 : 16, dt);
+    if (this.tvAmt < 0.003 && !watchHolding) this.tvAmt = 0;
+    this.danceAmt += ((danceHolding ? 1 : 0) - this.danceAmt) * approach(danceHolding ? 7 : 12, dt);
+    if (this.danceAmt < 0.003 && !danceHolding) this.danceAmt = 0;
     const watchLift = smoothstep(0, 1, this.watchAmt);
+    const tvLift = smoothstep(0, 1, this.tvAmt);
+    const danceMix = smoothstep(0, 1, this.danceAmt);
+    // Dance clock: two beats a second; each move lasts eight beats
+    if (this.danceAmt > 0) this.danceClock += dt;
+    else this.danceClock = 0;
+    const danceBeat = this.danceClock * 2;
+    const danceSeg = Math.floor(danceBeat / 8);
+    const danceMove = (danceSeg + this.danceMoveOffset) % 3;
+    const danceSegBeat = danceBeat - danceSeg * 8;
+    this.danceSway = danceMix * Math.sin(Math.PI * danceBeat);
+    const danceBounce = danceMix * 0.085 * Math.abs(Math.sin(Math.PI * danceBeat));
+    // Move 2 is a full twirl in the middle of its eight beats
+    this.danceSpin =
+      danceMove === 2 ? danceMix * Math.PI * 2 * smoothstep(0, 1, clamp((danceSegBeat - 1.5) / 4, 0, 1)) : 0;
     // Stand up on splayed hind legs while lifting
-    this.watchStand = 0.46 * watchLift;
+    const standStill = 0.46 * watchLift;
+    this.watchStand = standStill + danceBounce;
     if (this.watchTv) {
       const tv = this.watchTv;
-      tv.visible = this.watchAmt > 0.02;
+      tv.visible = this.tvAmt > 0.02;
       if (tv.visible) {
         // Chicken-head stabilisation: the TV is pinned in world space and never bobs with the body
-        const standing = isNaiwaStanding ? 0.30 : this.watchStand;
-        tv.position.set(this.homePos.x, mix(0.9, 2.12, watchLift) + standing, this.homePos.z + 0.30);
+        const standing = isNaiwaStanding ? 0.30 : standStill;
+        tv.position.set(this.homePos.x, mix(0.9, 2.12, tvLift) + standing, this.homePos.z + 0.30);
         // Face the camera squarely so the TV reads as a clean rectangle, not a tilted trapezoid
         tv.quaternion.copy(this.camera.quaternion);
-        tv.scale.setScalar(mix(0.2, 1, watchLift));
+        tv.scale.setScalar(mix(0.2, 1, tvLift));
         tv.updateMatrixWorld(true);
         this.watchGripL.set(-0.74, -0.16, 0.06).applyMatrix4(tv.matrixWorld);
         this.watchGripR.set(0.74, -0.16, 0.06).applyMatrix4(tv.matrixWorld);
@@ -8491,6 +8548,8 @@ export class KuroCatEngine3D {
     // rotates into an asymmetric ±29px vertical head shift that strands one paw and buries the other!
     this.bend.x = this.sShift.step(targetShift * peekCalm, dt) * peekCalm;
     this.bend.z = this.sHunch.step(targetHunch * peekCalm, dt) * peekCalm;
+    // Dancing: the shoulders swing against the hips
+    this.bend.x += 0.12 * this.danceSway;
     this.bend.squash = this.sSquash.step(targetSquash, dt);
     this.bend.bellySwell =
       (this.sleepAmt * 0.095 - scruff * 0.16 - this.stretchAmt * 0.05) * peekCalm;
@@ -8500,8 +8559,8 @@ export class KuroCatEngine3D {
     const scruffRotZ = clamp(scruff * this.scruffSwing * 0.21, -0.38, 0.38);
     const mouseTiltZ = 0.022 * mouseLean;
     const mouseScootX = -0.11 * mouseLean;
-    const baseRotZ = clamp(scruffRotZ + mouseTiltZ, -0.38, 0.38);
-    const baseRootX = this.homePos.x + Math.sin(scruffRotZ) * 1.32 + mouseScootX;
+    const baseRotZ = clamp(scruffRotZ + mouseTiltZ - 0.05 * this.danceSway, -0.38, 0.38);
+    const baseRootX = this.homePos.x + Math.sin(scruffRotZ) * 1.32 + mouseScootX + 0.09 * this.danceSway;
     const baseRootY =
       this.homePos.y + scruff * 0.08 + (1 - Math.cos(scruffRotZ)) * 0.55 + (isNaiwaStanding ? 0 : this.watchStand);
     const baseRootZ = this.homePos.z;
@@ -8533,6 +8592,9 @@ export class KuroCatEngine3D {
       this.catRoot.position.set(baseRootX, baseRootY, baseRootZ);
       this.catRoot.rotation.z = baseRotZ;
     }
+    if (this.danceAmt > 0 || this.catRoot.rotation.y !== 0) {
+      this.catRoot.rotation.y = this.danceAmt > 0 ? this.danceSpin : 0;
+    }
     const scruffSwingClamped = clamp(this.scruffSwing, -1.6, 1.6);
     const mouseTiltSin = Math.sin(mouseTiltZ) * (1 - scruff);
     this.catShadow.rotation.set(-Math.PI / 2, 0, -mouseTiltZ * (1 - scruff));
@@ -8549,6 +8611,8 @@ export class KuroCatEngine3D {
         // Feet stay planted on the floor, spread wide, while the body rises
         hp.mesh.position.x += hp.baseX * 0.42 * watchLift;
         hp.mesh.position.y -= this.watchStand / Math.max(0.01, this.catRoot.scale.y);
+        // Dance steps: the feet take turns lifting on the beat
+        hp.mesh.position.y += 0.11 * Math.max(0, this.danceSway * Math.sign(hp.baseX));
       }
     }
     if (this.watchLegs.length) {
@@ -8763,7 +8827,8 @@ export class KuroCatEngine3D {
 
     this.headRot.pitch = this.sPitch.step(targetPitch, dt);
     this.headRot.yaw = this.sYaw.step(targetYaw, dt);
-    this.headRot.roll = this.sRoll.step(targetRoll, dt) + wakeShake + this.boopShake + dizzyRecoveryShake;
+    this.headRot.roll =
+      this.sRoll.step(targetRoll, dt) + wakeShake + this.boopShake + dizzyRecoveryShake - 0.14 * this.danceSway;
 
     // Deform one-piece body+head smoothly & sync headMount + optional collar!
     this.deformCatBody();
@@ -9243,6 +9308,7 @@ export class KuroCatEngine3D {
     const updatePaw = (paw: PawTrack3D, isLeft: boolean) => {
       const activeForPrivacy = this.privacyClose > 0.05 && peek < 0.25;
       const activeForWatch = !activeForPrivacy && watchHolding;
+      const activeForDance = !activeForPrivacy && danceHolding;
       const activeForTreat =
         !activeForPrivacy &&
         scruff < 0.12 &&
@@ -9352,6 +9418,28 @@ export class KuroCatEngine3D {
       if (activeForWatch) {
         // Both paws reach straight up to grip the two feet of the overhead TV
         paw.pos.lerp(isLeft ? this.watchGripL : this.watchGripR, approach(18, dt));
+        paw.spring.x.copy(paw.pos);
+        paw.spring.v.set(0, 0, 0);
+        paw.last.copy(paw.pos);
+        return;
+      }
+
+      if (activeForDance) {
+        const sd = isLeft ? -1 : 1;
+        const sway = this.danceSway;
+        if (danceMove === 0) {
+          // Both paws overhead, waving side to side together
+          this.tmpV1.set(sd * 0.60 + 0.26 * sway, 1.80 + 0.07 * Math.cos(Math.PI * 2 * danceBeat), 0.30);
+        } else if (danceMove === 1) {
+          // Disco: one paw points up while the other swings down, swapping every beat
+          const up = 0.5 + 0.5 * Math.tanh(2.6 * sway) * sd;
+          this.tmpV1.set(sd * mix(0.82, 0.74, up), mix(0.92, 1.92, up), mix(0.44, 0.28, up));
+        } else {
+          // Twirl with both paws stretched out
+          this.tmpV1.set(sd * 0.96, 1.36 + 0.06 * sway * sd, 0.14);
+        }
+        this.tmpV1.applyMatrix4(this.catRoot.matrixWorld);
+        paw.pos.lerp(this.tmpV1, approach(13, dt));
         paw.spring.x.copy(paw.pos);
         paw.spring.v.set(0, 0, 0);
         paw.last.copy(paw.pos);

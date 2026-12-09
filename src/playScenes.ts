@@ -40,6 +40,10 @@ export interface PlayTarget {
   triggerBoopDemo?(): void;
   /** Put the desk away and let the cat lift a TV overhead with both paws. */
   setWatchTvActive?(active: boolean): void;
+  /** Put the desk away and let the cat stand up and dance. */
+  setDanceActive?(active: boolean): void;
+  /** Skip to the next dance move. */
+  nextDanceMove?(): void;
   /** Paint a full-body festive outfit onto the cat (null takes it off). */
   setFestiveOutfit?(id: string | null): void;
   onKeyDown(vk: number, repeat?: boolean, fromDirectClick?: boolean, synthetic?: boolean): void;
@@ -180,6 +184,10 @@ export class PlayScenesController {
   // Watching videos together
   private watching = false;
   private nextWatchReactAt = 0;
+  // Dancing
+  private dancing = false;
+  private danceEndAt = 0;
+  private nextDanceNoteAt = 0;
 
   // Mini-games
   private game: MiniGame | null = null;
@@ -250,7 +258,7 @@ export class PlayScenesController {
       return;
     }
     if (isModifierVk(vk)) return;
-    if (this.settings.combo && !this.watching && !this.host.isBusy()) this.comboKey();
+    if (this.settings.combo && !this.watching && !this.dancing && !this.host.isBusy()) this.comboKey();
     if (this.settings.grass && !this.host.isBusy()) this.grassKey();
     this.nightKey();
   }
@@ -309,6 +317,14 @@ export class PlayScenesController {
       return true;
     }
     if (this.game === 'rps') return true;
+    if (this.dancing) {
+      // A tap mid-dance asks for the next move
+      this.host.getTarget()?.nextDanceMove?.();
+      this.host.meow('chirp');
+      this.danceEndAt = Math.max(this.danceEndAt, performance.now() + 6000);
+      this.burstDanceNotes(4);
+      return true;
+    }
     this.state.lastInteractAt = Date.now();
     const today = localDayKey();
     if (this.state.tapDay !== today) {
@@ -355,6 +371,7 @@ export class PlayScenesController {
     if (action === 'stop') {
       this.stopGame(true);
       if (this.watching) this.toggleWatch();
+      if (this.dancing) this.stopDance(false);
       return;
     }
     if (action === 'watch') {
@@ -362,7 +379,20 @@ export class PlayScenesController {
         this.say(t('play.busy'), 4000, true);
         return;
       }
+      if (this.dancing) this.stopDance(false);
       this.toggleWatch();
+      return;
+    }
+    if (action === 'dance') {
+      if (this.dancing) {
+        this.stopDance(false);
+        return;
+      }
+      if (this.host.isBusy()) {
+        this.say(t('play.busy'), 4000, true);
+        return;
+      }
+      this.startDance();
       return;
     }
     if (action === 'photo') {
@@ -582,6 +612,7 @@ export class PlayScenesController {
     }
 
     this.watchTick(now);
+    this.danceTick(now);
     this.nightTick(now, idleMs);
     this.affectionTick(now, active);
     this.checkDailyGift();
@@ -631,6 +662,7 @@ export class PlayScenesController {
 
     // The engine itself draws the TV, hides the keyboard and raises both paws
     this.host.getTarget()?.setWatchTvActive?.(this.watching && !busy);
+    this.host.getTarget()?.setDanceActive?.(this.dancing && !busy);
     this.host.getTarget()?.setFestiveOutfit?.(this.settings.outfit);
 
     const wantNight = this.settings.night && !busy && this.isNight();
@@ -1015,6 +1047,68 @@ export class PlayScenesController {
       this.say(t('play.watch_stop'), 3500, true);
     }
     this.syncPassiveProps();
+  }
+
+  // ---------------------------------------------------------------- 15. dancing
+
+  private startDance(): void {
+    if (this.watching) this.toggleWatch();
+    if (this.game) this.stopGame(true);
+    this.dismissAlert(false);
+    this.endSnack();
+    this.combo = 0;
+    this.comboEl?.remove();
+    this.comboEl = null;
+    this.dancing = true;
+    const now = performance.now();
+    this.danceEndAt = now + 24_000;
+    this.nextDanceNoteAt = now + 700;
+    this.state.lastInteractAt = Date.now();
+    this.host.meow('chirp');
+    this.say(t('play.dance_start'), 4000, true);
+    this.syncPassiveProps();
+  }
+
+  private stopDance(finished: boolean): void {
+    if (!this.dancing) return;
+    this.dancing = false;
+    this.syncPassiveProps();
+    if (finished) {
+      this.host.sfx('win');
+      this.happy(2.6);
+      this.say(t('play.dance_done'), 4500, true);
+      this.addAffinity(2);
+    } else {
+      this.say(t('play.dance_stop'), 3000, true);
+    }
+  }
+
+  private danceTick(now: number): void {
+    if (!this.dancing) return;
+    if (now >= this.danceEndAt) {
+      this.stopDance(true);
+      return;
+    }
+    if (this.host.isBusy()) return;
+    if (now >= this.nextDanceNoteAt) {
+      this.nextDanceNoteAt = now + 520;
+      this.burstDanceNotes(1);
+    }
+  }
+
+  /** Little music notes drifting up on either side of the dancing cat. */
+  private burstDanceNotes(count: number): void {
+    for (let i = 0; i < count; i++) {
+      const note = el('span', 'play-dance-note');
+      note.textContent = ['♪', '♫', '♬', '✦'][Math.floor(Math.random() * 4)];
+      const left = Math.random() < 0.5;
+      note.style.left = `${left ? 12 + Math.random() * 16 : 72 + Math.random() * 16}%`;
+      note.style.top = `${34 + Math.random() * 26}%`;
+      note.style.color = ['#ffd84a', '#ff8fb3', '#8fd3ff', '#b9f08a'][Math.floor(Math.random() * 4)];
+      note.style.setProperty('--drift', `${(left ? -1 : 1) * (8 + Math.random() * 14)}px`);
+      this.layer.appendChild(note);
+      this.later(1500, () => note.remove());
+    }
   }
 
   private watchTick(now: number): void {
