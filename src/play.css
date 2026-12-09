@@ -372,6 +372,25 @@
   100% { opacity: 0; transform: translate(var(--drift, 10px), -46px) scale(1.1) rotate(14deg); }
 }
 
+/* Fish chase: the fish the cat runs after, steered every frame from playScenes */
+.play-chase-fish {
+  position: absolute;
+  left: 86%;
+  top: 46%;
+  font-size: clamp(22px, 9vmin, 40px);
+  line-height: 1;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3));
+  will-change: left, top, transform;
+}
+.play-chase-fish.is-caught {
+  left: 50% !important;
+  top: 40% !important;
+  transform: translate(-50%, -50%) scale(1.25) rotate(-0.3rad) !important;
+  transition: left 0.35s ease-out, top 0.35s ease-out, transform 0.35s ease-out;
+}
+
 /* Watch-together: keep the TV clear, speech bubbles sit at the bottom edge instead */
 html.play-watching .agent-bubble-stack {
   bottom: 4px !important;

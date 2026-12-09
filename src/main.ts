@@ -4,7 +4,7 @@ import type { PadPoint } from './trackpad';
 import { syncDeskOptions } from './deskOptions';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { currentMonitor, getCurrentWindow, PhysicalPosition } from '@tauri-apps/api/window';
 import {
   DEFAULT_TAIL_KEY_IDS,
   type KeyboardOrientation,
@@ -2389,6 +2389,37 @@ const playScenes = petStageEl
         tailPickerOpen ||
         treatModeActive ||
         Boolean(fishingSnapshot.active || fishingController?.isActive()),
+      windowMover:
+        '__TAURI_INTERNALS__' in window
+          ? {
+              begin: async () => {
+                try {
+                  const win = getCurrentWindow();
+                  const [pos, size, mon] = await Promise.all([win.outerPosition(), win.outerSize(), currentMonitor()]);
+                  if (!mon) return null;
+                  // The cat sits well inside its window, so let the window overhang the screen edges a little
+                  const padX = Math.round(size.width * 0.18);
+                  const padY = Math.round(size.height * 0.12);
+                  return {
+                    x: pos.x,
+                    y: pos.y,
+                    minX: mon.position.x - padX,
+                    minY: mon.position.y,
+                    maxX: mon.position.x + mon.size.width - size.width + padX,
+                    maxY: mon.position.y + mon.size.height - size.height + padY,
+                    scale: mon.scaleFactor,
+                  };
+                } catch {
+                  return null;
+                }
+              },
+              moveTo: (x, y) => {
+                void getCurrentWindow()
+                  .setPosition(new PhysicalPosition(x, y))
+                  .catch(() => {});
+              },
+            }
+          : undefined,
       canAlert: () =>
         !(
           gameActive ||

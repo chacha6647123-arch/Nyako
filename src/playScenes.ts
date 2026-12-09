@@ -1,4 +1,4 @@
-import { DANCE_STYLE_COUNT } from './danceMoves';
+import { CHASE_STYLE, DANCE_STYLE_COUNT, setChaseHeading } from './danceMoves';
 import './play.css';
 import { t } from './i18n';
 import {
@@ -30,6 +30,19 @@ import {
 
 /** One dance: every routine loops its eight-beat (four-second) moves. */
 const DANCE_MS = 24_000;
+const CHASE_MS = 20_000;
+
+/** Where the pet window is and how far it may roam, in physical screen pixels. */
+export interface WindowRoam {
+  x: number;
+  y: number;
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  /** Physical pixels per logical pixel. */
+  scale: number;
+}
 
 export interface PlayTarget {
   triggerCuriousDemo(duration?: number): void;
@@ -66,6 +79,11 @@ export interface PlayHost {
   isBusy(): boolean;
   /** False only while a health reminder really must wait (a game, treats, fishing, display asleep). */
   canAlert?(): boolean;
+  /** Moves the whole pet window around the screen (desktop app only; absent in the browser preview). */
+  windowMover?: {
+    begin(): Promise<WindowRoam | null>;
+    moveTo(x: number, y: number): void;
+  };
   meow(kind: 'call' | 'chirp', delaySec?: number): void;
   sfx(kind: 'swat' | 'win' | 'notice' | 'shutter' | 'drops'): void;
   capturePhoto(): string | null;
@@ -196,6 +214,22 @@ export class PlayScenesController {
   private nextWatchReactAt = 0;
   // Dancing
   private dancing = false;
+  // Fish chase: the pet window itself runs around the screen after a fish
+  private chasing = false;
+  private chasePhase: 'run' | 'caught' | 'home' = 'run';
+  private chaseRaf = 0;
+  private chaseRoam: WindowRoam = { x: 0, y: 0, minX: 0, minY: 0, maxX: 0, maxY: 0, scale: 1 };
+  private chaseMoves = false;
+  private chaseX = 0;
+  private chaseY = 0;
+  private chaseVX = 0;
+  private chaseVY = 0;
+  private chaseWayX = 0;
+  private chaseWayY = 0;
+  private chaseEndAt = 0;
+  private chasePhaseAt = 0;
+  private chaseLastAt = 0;
+  private chaseFishEl: HTMLElement | null = null;
   private danceEndAt = 0;
   private nextDanceNoteAt = 0;
   /** Which routine is playing; every new dance moves on to the next one. */
@@ -330,6 +364,11 @@ export class PlayScenesController {
       return true;
     }
     if (this.game === 'rps') return true;
+    if (this.chasing) {
+      // A tap calls the cat back home
+      this.endChase(false);
+      return true;
+    }
     if (this.dancing) {
       // A tap mid-dance switches to the next routine
       this.danceStyle = (this.danceStyle + 1) % DANCE_STYLE_COUNT;
@@ -387,8 +426,22 @@ export class PlayScenesController {
       this.stopGame(true);
       if (this.watching) this.toggleWatch();
       if (this.dancing) this.stopDance(false);
+      if (this.chasing) this.endChase(false);
       return;
     }
+    if (action === 'chase') {
+      if (this.chasing) {
+        this.endChase(false);
+        return;
+      }
+      if (this.host.isBusy()) {
+        this.say(t('play.busy'), 4000, true);
+        return;
+      }
+      this.startChase();
+      return;
+    }
+    if (this.chasing) this.endChase(false);
     if (action === 'watch') {
       if (!this.watching && this.host.isBusy()) {
         this.say(t('play.busy'), 4000, true);
@@ -684,7 +737,10 @@ export class PlayScenesController {
 
     // The engine itself draws the TV, hides the keyboard and raises both paws
     this.host.getTarget()?.setWatchTvActive?.(this.watching && !busy);
-    this.host.getTarget()?.setDanceActive?.(this.dancing && !busy, Math.max(0, this.danceStyle));
+    this.host.getTarget()?.setDanceActive?.(
+      (this.dancing || this.chasing) && !busy,
+      this.chasing ? CHASE_STYLE : Math.max(0, this.danceStyle),
+    );
     // Speech bubbles drop to the bottom edge so nothing ever covers the TV
     document.documentElement.classList.toggle('play-watching', this.watching && !busy);
     this.host.getTarget()?.setFestiveOutfit?.(this.settings.outfit);
@@ -1166,6 +1222,161 @@ export class PlayScenesController {
       this.nextDanceNoteAt = now + 520;
       this.burstDanceNotes(1);
     }
+  }
+
+  // ---------------------------------------------------------------- 16. fish chase
+
+  private startChase(): void {
+    if (this.watching) this.toggleWatch();
+    if (this.dancing) this.stopDance(false);
+    if (this.game) this.stopGame(true);
+    this.dismissAlert(false);
+    this.endSnack();
+    this.combo = 0;
+    this.comboEl?.remove();
+    this.comboEl = null;
+    this.chasing = true;
+    this.chasePhase = 'run';
+    this.chaseMoves = false;
+    const now = performance.now();
+    this.chaseEndAt = now + CHASE_MS;
+    this.chaseLastAt = now;
+    this.chaseVX = 0;
+    this.chaseVY = 0;
+    // Until the real window answers (or in the browser preview) run on an imaginary screen
+    this.chaseRoam = { x: 600, y: 400, minX: 0, minY: 0, maxX: 1400, maxY: 800, scale: 1 };
+    this.chaseX = this.chaseRoam.x;
+    this.chaseY = this.chaseRoam.y;
+    this.pickChaseWaypoint();
+    this.state.lastInteractAt = Date.now();
+    this.host.meow('chirp');
+    this.say(t('play.chase_start'), 3500, true);
+    this.chaseFishEl = el('span', 'play-chase-fish', '🐟');
+    this.layer.appendChild(this.chaseFishEl);
+    this.syncPassiveProps();
+    void this.host.windowMover?.begin().then((roam) => {
+      if (!roam || !this.chasing || this.chasePhase !== 'run') return;
+      this.chaseRoam = roam;
+      this.chaseX = roam.x;
+      this.chaseY = roam.y;
+      this.chaseMoves = true;
+      this.pickChaseWaypoint();
+    });
+    cancelAnimationFrame(this.chaseRaf);
+    const loop = (): void => {
+      if (!this.chasing) return;
+      this.chaseFrame(performance.now());
+      if (this.chasing) this.chaseRaf = requestAnimationFrame(loop);
+    };
+    this.chaseRaf = requestAnimationFrame(loop);
+  }
+
+  /** The fish darts somewhere else on the screen, never just next door. */
+  private pickChaseWaypoint(): void {
+    const r = this.chaseRoam;
+    const minHop = 260 * r.scale;
+    for (let i = 0; i < 8; i++) {
+      this.chaseWayX = r.minX + Math.random() * Math.max(1, r.maxX - r.minX);
+      this.chaseWayY = r.minY + Math.random() * Math.max(1, r.maxY - r.minY);
+      if (Math.hypot(this.chaseWayX - this.chaseX, this.chaseWayY - this.chaseY) >= minHop) break;
+    }
+  }
+
+  /** Caught the fish (finished) or called off: either way the cat trots back to where it started. */
+  private endChase(finished: boolean): void {
+    if (!this.chasing || this.chasePhase === 'home') return;
+    const now = performance.now();
+    this.chasePhaseAt = now;
+    if (finished) {
+      this.chasePhase = 'caught';
+      this.chaseFishEl?.classList.add('is-caught');
+      this.host.sfx('win');
+      this.happy(2.6);
+      this.say(t('play.chase_done'), 4500, true);
+      this.addAffinity(2);
+    } else {
+      this.chasePhase = 'home';
+      this.chaseFishEl?.remove();
+      this.chaseFishEl = null;
+      this.say(t('play.chase_stop'), 3000, true);
+    }
+  }
+
+  private finishChase(): void {
+    this.chasing = false;
+    cancelAnimationFrame(this.chaseRaf);
+    this.chaseFishEl?.remove();
+    this.chaseFishEl = null;
+    setChaseHeading(0);
+    if (this.chaseMoves) this.host.windowMover?.moveTo(Math.round(this.chaseRoam.x), Math.round(this.chaseRoam.y));
+    this.syncPassiveProps();
+  }
+
+  private chaseFrame(now: number): void {
+    const dt = Math.min(0.05, Math.max(0, (now - this.chaseLastAt) / 1000));
+    this.chaseLastAt = now;
+    const r = this.chaseRoam;
+    if (this.host.isBusy() && this.chasePhase !== 'home') this.endChase(false);
+
+    if (this.chasePhase === 'run') {
+      if (now >= this.chaseEndAt) {
+        this.endChase(true);
+        return;
+      }
+      const dx = this.chaseWayX - this.chaseX;
+      const dy = this.chaseWayY - this.chaseY;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 70 * r.scale) this.pickChaseWaypoint();
+      // The fish swims in bursts, so the chase speeds up and eases off
+      const speed = (380 + 150 * Math.sin(now / 430)) * r.scale;
+      const k = 1 - Math.exp(-3.2 * dt);
+      this.chaseVX += ((dx / Math.max(1, dist)) * speed - this.chaseVX) * k;
+      this.chaseVY += ((dy / Math.max(1, dist)) * speed - this.chaseVY) * k;
+      this.chaseX = Math.max(r.minX, Math.min(r.maxX, this.chaseX + this.chaseVX * dt));
+      this.chaseY = Math.max(r.minY, Math.min(r.maxY, this.chaseY + this.chaseVY * dt));
+      setChaseHeading(this.chaseVX / (400 * r.scale));
+      this.placeChaseFish(now);
+    } else if (this.chasePhase === 'caught') {
+      // A proud pause with the fish before heading back
+      this.chaseVX *= Math.exp(-8 * dt);
+      this.chaseVY *= Math.exp(-8 * dt);
+      setChaseHeading(this.chaseVX / (400 * r.scale));
+      if (now - this.chasePhaseAt > 1500) {
+        this.chasePhase = 'home';
+        this.chaseFishEl?.remove();
+        this.chaseFishEl = null;
+      }
+    } else {
+      const dx = r.x - this.chaseX;
+      const dy = r.y - this.chaseY;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 2 * r.scale || !this.chaseMoves) {
+        this.finishChase();
+        return;
+      }
+      const step = Math.min(dist, Math.max(520 * r.scale, dist * 3.5) * dt);
+      this.chaseX += (dx / dist) * step;
+      this.chaseY += (dy / dist) * step;
+      setChaseHeading((dx / dist) * Math.min(1, dist / (160 * r.scale)));
+    }
+    if (this.chaseMoves) this.host.windowMover?.moveTo(Math.round(this.chaseX), Math.round(this.chaseY));
+  }
+
+  /** The fish wriggles along just ahead of the cat, in the direction of travel. */
+  private placeChaseFish(now: number): void {
+    const fish = this.chaseFishEl;
+    if (!fish) return;
+    const sp = Math.hypot(this.chaseVX, this.chaseVY);
+    const ux = sp > 1 ? this.chaseVX / sp : 1;
+    const uy = sp > 1 ? this.chaseVY / sp : 0;
+    const wig = Math.sin(now / 90);
+    const fx = 50 + ux * 36 - uy * 3 * wig;
+    const fy = 46 + uy * 30 + ux * 3 * wig;
+    fish.style.left = `${Math.max(8, Math.min(92, fx))}%`;
+    fish.style.top = `${Math.max(10, Math.min(86, fy))}%`;
+    // The emoji faces left; flip it to face the way it swims and tilt it up or down
+    const tilt = Math.max(-0.6, Math.min(0.6, Math.atan2(uy, Math.abs(ux)))) * (ux < 0 ? -1 : 1);
+    fish.style.transform = `translate(-50%, -50%) scaleX(${ux < 0 ? 1 : -1}) rotate(${(-tilt + 0.12 * wig).toFixed(3)}rad)`;
   }
 
   /** Little music notes drifting up on either side of the dancing cat. */

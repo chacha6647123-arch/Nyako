@@ -9,10 +9,18 @@
  */
 
 export const DANCE_STYLE_COUNT = 4;
-/** 0 disco medley, 1 basketball, 2 seaweed, 3 wrist-roll shuffle. */
-export type DanceStyle = 0 | 1 | 2 | 3;
+/** Not a dance: the running pose of the fish chase. Never part of the dance rotation. */
+export const CHASE_STYLE = 4;
+/** 0 disco medley, 1 basketball, 2 seaweed, 3 wrist-roll shuffle, 4 fish-chase run. */
+export type DanceStyle = 0 | 1 | 2 | 3 | 4;
 
-const MOVES_PER_STYLE = [3, 4, 2, 2] as const;
+const MOVES_PER_STYLE = [3, 4, 2, 2, 1] as const;
+
+/** Which way the chasing cat is running: -1 screen-left .. 1 screen-right. */
+let chaseHeading = 0;
+export function setChaseHeading(heading: number): void {
+  chaseHeading = Math.max(-1, Math.min(1, heading));
+}
 const BALL_STYLE = 1;
 export const DANCE_BALL_RADIUS = 0.2;
 
@@ -44,6 +52,7 @@ const smooth = (v: number): number => {
 
 export function normalizeDanceStyle(style: unknown): DanceStyle {
   const n = typeof style === 'number' && Number.isFinite(style) ? Math.floor(style) : 0;
+  if (n === CHASE_STYLE) return CHASE_STYLE;
   return (((n % DANCE_STYLE_COUNT) + DANCE_STYLE_COUNT) % DANCE_STYLE_COUNT) as DanceStyle;
 }
 
@@ -59,6 +68,10 @@ function midSpin(beat: number): number {
 
 export function danceBody(style: DanceStyle, move: number, beat: number): DanceBody {
   const sway = Math.sin(Math.PI * beat);
+  if (style === CHASE_STYLE) {
+    // Running flat out: leaning into the turn, feet pattering twice as fast as any dance
+    return { lean: 1.5 * chaseHeading + 0.25 * Math.sin(Math.PI * 2 * beat), step: 1.7, spin: 0, crouch: 0.3, knee: 0 };
+  }
   if (style === 1) {
     // Low and bouncy while dribbling, a big sideways roll for the strap pull, a twirl to finish
     if (move === 2) return { lean: 1.6 * Math.sin(Math.PI * beat * 0.5), step: 0.4, spin: 0, crouch: 0.3, knee: 0 };
@@ -77,6 +90,11 @@ export function danceBody(style: DanceStyle, move: number, beat: number): DanceB
 export function dancePaw(style: DanceStyle, move: number, beat: number, sd: number, out: DanceVec): DanceVec {
   const sway = Math.sin(Math.PI * beat);
   const pulse = Math.abs(sway);
+  if (style === CHASE_STYLE) {
+    // Both paws stretched towards the fish, grabbing at it in turn
+    const grab = Math.sin(Math.PI * 2 * beat + (sd > 0 ? 0 : Math.PI));
+    return set(out, chaseHeading * 0.9 + sd * 0.42, 1.34 + 0.2 * grab, 0.6 + 0.1 * grab);
+  }
   if (style === 1) {
     if (move === 0) {
       // Dribble with the right paw, left paw out for balance
