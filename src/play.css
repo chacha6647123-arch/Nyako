@@ -371,3 +371,9 @@
   18% { opacity: 1; }
   100% { opacity: 0; transform: translate(var(--drift, 10px), -46px) scale(1.1) rotate(14deg); }
 }
+
+/* Watch-together: keep the TV clear, speech bubbles sit at the bottom edge instead */
+html.play-watching .agent-bubble-stack {
+  bottom: 4px !important;
+  flex-direction: column;
+}

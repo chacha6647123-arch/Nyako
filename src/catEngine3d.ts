@@ -4746,6 +4746,16 @@ export class KuroCatEngine3D {
       arm.paw.visible = show;
     }
     if (!show) {
+      // Nothing of the standing pose may linger while the seated cat is swapped out
+      this.watchAmt = 0;
+      this.tvAmt = 0;
+      this.danceAmt = 0;
+      this.watchStand = 0;
+      if (this.watchTv) this.watchTv.visible = false;
+      for (const leg of this.watchLegs) {
+        leg.limb.fill.mesh.visible = false;
+        for (const c of leg.limb.caps) c.visible = false;
+      }
       this.angerSprite.visible = false;
       this.treatGroup.visible = false;
       for (const st of this.dizzyStars) st.visible = false;
@@ -8620,6 +8630,7 @@ export class KuroCatEngine3D {
       this.catRoot.updateMatrixWorld(true);
       for (const leg of this.watchLegs) {
         leg.limb.fill.mesh.visible = showLegs;
+        for (const c of leg.limb.caps) c.visible = showLegs;
         if (!showLegs) continue;
         const hp = this.hindPaws[leg.s < 0 ? 0 : 1];
         hp.mesh.getWorldPosition(leg.foot);
@@ -9726,6 +9737,16 @@ export class KuroCatEngine3D {
         mix(activeC2Z, 0.082 * armChubby, tuck) * peekCalm,
       );
       arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72).add(this.tmpArmOff);
+
+      if (this.tvAmt > 0.01) {
+        // Lifting the TV: bow the elbows out and forward so the arms clear the head, its glasses and
+        // headset however the cat sways underneath
+        const bow = smoothstep(0, 1, this.tvAmt);
+        arm.c1.x += arm.s * 0.34 * bow;
+        arm.c1.z += 0.10 * bow;
+        arm.c2.x += arm.s * 0.30 * bow;
+        arm.c2.z += 0.06 * bow;
+      }
 
       if (peek > 0.004) {
         // Route the wrist horizontally straight from behind the monitor bezel into the paw so the bezel

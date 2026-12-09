@@ -663,6 +663,8 @@ export class PlayScenesController {
     // The engine itself draws the TV, hides the keyboard and raises both paws
     this.host.getTarget()?.setWatchTvActive?.(this.watching && !busy);
     this.host.getTarget()?.setDanceActive?.(this.dancing && !busy);
+    // Speech bubbles drop to the bottom edge so nothing ever covers the TV
+    document.documentElement.classList.toggle('play-watching', this.watching && !busy);
     this.host.getTarget()?.setFestiveOutfit?.(this.settings.outfit);
 
     const wantNight = this.settings.night && !busy && this.isNight();
