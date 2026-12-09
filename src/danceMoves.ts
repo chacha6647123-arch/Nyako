@@ -70,7 +70,7 @@ export function danceBody(style: DanceStyle, move: number, beat: number): DanceB
   const sway = Math.sin(Math.PI * beat);
   if (style === CHASE_STYLE) {
     // Running flat out: leaning into the turn, feet pattering twice as fast as any dance
-    return { lean: 1.5 * chaseHeading + 0.25 * Math.sin(Math.PI * 2 * beat), step: 1.7, spin: 0, crouch: 0.3, knee: 0 };
+    return { lean: 1.5 * chaseHeading + 0.25 * Math.sin(Math.PI * 2 * beat), step: 1.7, spin: 0, crouch: 0.5, knee: 0 };
   }
   if (style === 1) {
     // Low and bouncy while dribbling, a big sideways roll for the strap pull, a twirl to finish
@@ -91,9 +91,9 @@ export function dancePaw(style: DanceStyle, move: number, beat: number, sd: numb
   const sway = Math.sin(Math.PI * beat);
   const pulse = Math.abs(sway);
   if (style === CHASE_STYLE) {
-    // Both paws stretched towards the fish, grabbing at it in turn
+    // Both paws stretched down towards the fish flopping on the floor, grabbing at it in turn
     const grab = Math.sin(Math.PI * 2 * beat + (sd > 0 ? 0 : Math.PI));
-    return set(out, chaseHeading * 0.9 + sd * 0.42, 1.34 + 0.2 * grab, 0.6 + 0.1 * grab);
+    return set(out, chaseHeading * 1.0 + sd * 0.4, 0.86 + 0.2 * grab, 0.62 + 0.1 * grab);
   }
   if (style === 1) {
     if (move === 0) {

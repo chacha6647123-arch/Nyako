@@ -230,6 +230,8 @@ export class PlayScenesController {
   private chasePhaseAt = 0;
   private chaseLastAt = 0;
   private chaseFishEl: HTMLElement | null = null;
+  /** Which side of the cat the fish is flopping on (-1 left, 1 right). */
+  private chaseSide = 1;
   private danceEndAt = 0;
   private nextDanceNoteAt = 0;
   /** Which routine is playing; every new dance moves on to the next one. */
@@ -1277,7 +1279,9 @@ export class PlayScenesController {
     const minHop = 260 * r.scale;
     for (let i = 0; i < 8; i++) {
       this.chaseWayX = r.minX + Math.random() * Math.max(1, r.maxX - r.minX);
-      this.chaseWayY = r.minY + Math.random() * Math.max(1, r.maxY - r.minY);
+      // The fish flops along the ground, so the chase runs across the screen and only drifts a little up or down
+      const band = 0.14 * Math.max(1, r.maxY - r.minY);
+      this.chaseWayY = Math.max(r.minY, Math.min(r.maxY, r.y + (Math.random() * 2 - 1) * band));
       if (Math.hypot(this.chaseWayX - this.chaseX, this.chaseWayY - this.chaseY) >= minHop) break;
     }
   }
@@ -1362,21 +1366,24 @@ export class PlayScenesController {
     if (this.chaseMoves) this.host.windowMover?.moveTo(Math.round(this.chaseX), Math.round(this.chaseY));
   }
 
-  /** The fish wriggles along just ahead of the cat, in the direction of travel. */
+  /** The fish flops along the ground just ahead of the cat's feet. */
   private placeChaseFish(now: number): void {
     const fish = this.chaseFishEl;
     if (!fish) return;
     const sp = Math.hypot(this.chaseVX, this.chaseVY);
     const ux = sp > 1 ? this.chaseVX / sp : 1;
-    const uy = sp > 1 ? this.chaseVY / sp : 0;
-    const wig = Math.sin(now / 90);
-    const fx = 50 + ux * 36 - uy * 3 * wig;
-    const fy = 46 + uy * 30 + ux * 3 * wig;
-    fish.style.left = `${Math.max(8, Math.min(92, fx))}%`;
-    fish.style.top = `${Math.max(10, Math.min(86, fy))}%`;
-    // The emoji faces left; flip it to face the way it swims and tilt it up or down
-    const tilt = Math.max(-0.6, Math.min(0.6, Math.atan2(uy, Math.abs(ux)))) * (ux < 0 ? -1 : 1);
-    fish.style.transform = `translate(-50%, -50%) scaleX(${ux < 0 ? 1 : -1}) rotate(${(-tilt + 0.12 * wig).toFixed(3)}rad)`;
+    // Hysteresis so the fish does not flicker from side to side while the cat turns round
+    if (ux > 0.2) this.chaseSide = 1;
+    else if (ux < -0.2) this.chaseSide = -1;
+    // Short flops: up off the floor and back down, tail flipping over each time it lands
+    const phase = now / 170;
+    const hop = Math.abs(Math.sin(phase));
+    const flip = Math.floor(phase / Math.PI) % 2 === 0 ? 1 : -1;
+    fish.style.left = `${50 + this.chaseSide * 33 + 2 * Math.sin(now / 310)}%`;
+    fish.style.top = `${80 - 9 * hop}%`;
+    // The emoji faces left; flip it to face away from the cat
+    const tilt = flip * (0.18 + 0.5 * hop);
+    fish.style.transform = `translate(-50%, -50%) scaleX(${this.chaseSide < 0 ? 1 : -1}) rotate(${tilt.toFixed(3)}rad)`;
   }
 
   /** Little music notes drifting up on either side of the dancing cat. */
