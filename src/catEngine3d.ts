@@ -5492,7 +5492,10 @@ export class KuroCatEngine3D {
     }
     sphere.computeVertexNormals();
     const srcIndex = sphere.index!;
+    // Below the collar seam the shell is jacket fabric, so hood and jacket join as one garment
+    const SEAM_Y = -0.3;
     const kept: number[] = [];
+    const keptLow: number[] = [];
     for (let i = 0; i < srcIndex.count; i += 3) {
       const ia = srcIndex.getX(i);
       const ib = srcIndex.getX(i + 1);
@@ -5505,25 +5508,34 @@ export class KuroCatEngine3D {
         const ey = (y - OY) / OH;
         if (y >= OY ? ex * ex + ey * ey < 1 : Math.abs(x) < openHalf(y)) continue;
       }
-      kept.push(ia, ib, ic);
+      (y < SEAM_Y ? keptLow : kept).push(ia, ib, ic);
     }
+    const yoke = sphere.clone();
+    yoke.setIndex(keptLow);
     sphere.setIndex(kept);
+    const darker = (hex: string) => new THREE.Color(hex).multiplyScalar(0.72).getStyle();
     g.add(new THREE.Mesh(sphere, mat(spec.hood)));
+    g.add(new THREE.Mesh(yoke, mat(spec.main)));
     // Lining seen through the opening
-    const liningCol = new THREE.Color(spec.hood).multiplyScalar(0.72).getStyle();
-    g.add(new THREE.Mesh(sphere.clone(), mat(liningCol, THREE.BackSide)));
+    g.add(new THREE.Mesh(sphere.clone(), mat(darker(spec.hood), THREE.BackSide)));
+    g.add(new THREE.Mesh(yoke.clone(), mat(darker(spec.main), THREE.BackSide)));
 
-    // Padded hem round the face, running down both sides of the front opening into the jacket
+    // Padded hem round the face, ending at the collar seam on both sides
     const hem: THREE.Vector3[] = [];
-    const HEM_END = -0.66;
-    for (let y = HEM_END; y < OY - 0.01; y += 0.1) hem.push(onShell(-openHalf(y), y));
+    for (let y = SEAM_Y; y < OY - 0.01; y += 0.09) hem.push(onShell(-openHalf(y), y));
     for (let i = 0; i <= 20; i++) {
       const a = Math.PI - (Math.PI * i) / 20;
       hem.push(onShell(Math.cos(a) * OW, OY + Math.sin(a) * OH));
     }
-    for (let y = OY - 0.1; y > HEM_END - 0.01; y -= 0.1) hem.push(onShell(openHalf(y), y));
+    for (let y = OY - 0.09; y > SEAM_Y - 0.01; y -= 0.09) hem.push(onShell(openHalf(y), y));
+    const hemMat = mat(spec.teeth ? spec.trim : spec.hood);
     const hemGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hem, false, 'centripetal'), 160, 0.055, 10, false);
-    g.add(new THREE.Mesh(hemGeo, mat(spec.teeth ? spec.trim : spec.hood)));
+    g.add(new THREE.Mesh(hemGeo, hemMat));
+    for (const end of [hem[0], hem[hem.length - 1]]) {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), hemMat.clone());
+      cap.position.copy(end);
+      g.add(cap);
+    }
 
     /** Place a mesh on the shell with its +Y pointing out along the surface normal. */
     const stick = (mesh: THREE.Object3D, pt: THREE.Vector3, sink = 0): void => {
