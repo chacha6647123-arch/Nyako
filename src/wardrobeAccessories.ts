@@ -752,6 +752,9 @@ function buildFaceMeshGroup(id: string, getSurfaceZ: (x: number, y: number) => n
   return g;
 }
 
+/** Neck items that drape down over the chest rather than hugging the collar. */
+const DRAPED_NECK_IDS = new Set(['xmas-outfit', 'newyear-outfit']);
+
 function buildNeckMeshGroup(id: string, color: string, accent: string, cr: number): THREE.Group {
   const g = new THREE.Group();
   const zScale = Z_SCALE_3D;
@@ -1308,7 +1311,10 @@ export class AccessoryStage3D {
     const bellySwell = raw.bend?.bellySwell ?? 0;
 
     // Gentle downward slide when head pitches forward so collar stays snugly in the neck crease
-    const y0 = collarY - 0.16 * clampNum(pitch + 0.06, 0, 0.45);
+    const draped = DRAPED_NECK_IDS.has(this.currentLoadout.neck ?? '');
+    const nod = clampNum(pitch + 0.06, 0, 0.45);
+    // A cape must not slide down the widening chest with the nod the way a thin collar does
+    const y0 = collarY - (draped ? 0.04 : 0.16) * nod;
     const headW = smoothstepNum(1.14, 1.44, y0);
     const sSpine = smoothstepNum(0.14, 1.75, y0);
     const wTorso = Math.pow(Math.max(0, sSpine), 1.45);
@@ -1337,12 +1343,21 @@ export class AccessoryStage3D {
     const tx = clampNum(Math.atan(bz * dw) * 0.45, -0.16, 0.16);
     const tz = clampNum(-Math.atan(bx * dw) * 0.45, -0.16, 0.16);
     const shearMix = 1 - headW * 0.5;
-    this.neckGroup.rotation.set(ax + tx * shearMix, ay, az + tz * shearMix, 'YXZ');
+    if (draped) {
+      // Capes hang over the chest, which does not turn with the head: follow the torso lean
+      // instead, otherwise a nod (fishing, grooming) drives the hem straight through the body.
+      const lx = clampNum(Math.atan(bz * dw), -0.3, 0.3);
+      const lz = clampNum(-Math.atan(bx * dw), -0.3, 0.3);
+      this.neckGroup.rotation.set(ax * 0.22 + lx, ay * 0.3, az * 0.22 + lz, 'YXZ');
+    } else {
+      this.neckGroup.rotation.set(ax + tx * shearMix, ay, az + tz * shearMix, 'YXZ');
+    }
 
     // Scale radially to match live skin contour radius & bellySwell at y0, plus user neck X/Y/scale transform!
     const liveR = typeof raw.radiusAtY === 'function' ? raw.radiusAtY(y0) : baseR;
     const swell = 1 + bellySwell * smoothstepNum(1.30, 0.65, y0) * smoothstepNum(0.0, 0.25, y0);
-    const s = (liveR / Math.max(0.05, baseR)) * swell;
+    // Extra hem clearance while nodding: the chest bulges forward under the lowered chin
+    const s = (liveR / Math.max(0.05, baseR)) * swell * (draped ? 1 + 0.16 * nod : 1);
     const nt = getSlotTransform(this.currentLoadout, 'neck');
     this.neckGroup.position.x += nt.x * 0.30;
     this.neckGroup.position.y += nt.y * 0.28;
