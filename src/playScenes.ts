@@ -92,6 +92,7 @@ const SEDENTARY_BREAK_MS = 5 * 60_000;
 const SLACK_AFTER_MS = 150_000;
 const SLACK_COOLDOWN_MS = 10 * 60_000;
 const WATER_IDLE_DEFER_MS = 10 * 60_000;
+const WATER_NAG_EVERY_MS = 60_000;
 const TEASER_SECONDS = 40;
 const YARN_SECONDS = 45;
 const RHYTHM_SECONDS = 30;
@@ -150,6 +151,7 @@ export class PlayScenesController {
   private alertUntil = 0;
   private nextWaterAt = 0;
   private waterPending = false;
+  private nextWaterNagAt = 0;
 
   // Slacking snack
   private snackEl: HTMLElement | null = null;
@@ -284,6 +286,10 @@ export class PlayScenesController {
     if (wasIdleMs > SLACK_AFTER_MS) this.slackArmed = true;
     if (this.waterPending && wasIdleMs > WATER_IDLE_DEFER_MS) {
       this.nextWaterAt = now + 5000;
+    }
+    // Back at the desk with an unanswered water reminder: say it again right away
+    if (this.alertKind === 'water' && wasIdleMs > WATER_IDLE_DEFER_MS) {
+      this.nextWaterNagAt = now + 3000;
     }
   }
 
@@ -537,6 +543,11 @@ export class PlayScenesController {
     this.syncPassiveProps();
     if (busy || this.game) return;
 
+    // The water reminder stays until its badge is tapped, and repeats while the user is around
+    if (this.alertKind === 'water' && now >= this.nextWaterNagAt && idleMs < WATER_IDLE_DEFER_MS) {
+      this.ringWater();
+    }
+
     if (
       this.settings.sedentary &&
       !this.alertKind &&
@@ -758,13 +769,18 @@ export class PlayScenesController {
 
   private fireWater(): void {
     this.waterPending = false;
-    // One soft mew, then two water-drop plinks
+    this.showAlert('water', '💧', Number.POSITIVE_INFINITY);
+    this.nextWaterAt = Number.POSITIVE_INFINITY;
+    this.ringWater();
+  }
+
+  /** One soft mew, two water-drop plinks and the bubble; repeated until the badge is tapped. */
+  private ringWater(): void {
+    this.nextWaterNagAt = performance.now() + WATER_NAG_EVERY_MS;
     this.host.meow('call');
     this.later(560, () => this.host.sfx('drops'));
     this.host.getTarget()?.triggerCuriousDemo(this.dur(3.2));
     this.say(t('play.water'), 20_000, true);
-    this.showAlert('water', '💧', 120_000);
-    this.nextWaterAt = Number.POSITIVE_INFINITY;
   }
 
   // ---------------------------------------------------------------- 3. caught slacking
