@@ -132,16 +132,14 @@
   min-width: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  padding: 4px 3px 6px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+  padding: 4px 3px;
+  /* No scrollbar: the row still scrolls sideways, and the right edge fades to hint at more */
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
 }
 .acc-picker-chips::-webkit-scrollbar {
-  height: 4px;
-}
-.acc-picker-chips::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.22);
-  border-radius: 2px;
+  display: none;
 }
 .acc-picker-chip {
   flex: 0 0 auto;
