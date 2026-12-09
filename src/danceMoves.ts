@@ -26,6 +26,11 @@ let chaseGait = 1;
 export function setChaseGait(gait: number): void {
   chaseGait = Math.max(0, Math.min(1, gait));
 }
+/** How far down on all fours the cat is: 0 upright .. 1 fully down. */
+let chaseQuad = 1;
+export function setChaseQuad(quad: number): void {
+  chaseQuad = Math.max(0, Math.min(1, quad));
+}
 const BALL_STYLE = 1;
 export const DANCE_BALL_RADIUS = 0.2;
 
@@ -84,8 +89,9 @@ export function danceBody(style: DanceStyle, move: number, beat: number): DanceB
   if (style === CHASE_STYLE) {
     // Down on all fours like a real cat: the body turns side-on to the way it is going and drops level,
     // walking with diagonal pairs of legs when slow and bounding (front pair, then hind pair) when fast
-    const facing = Math.max(-1, Math.min(1, chaseHeading * 2.2));
-    const quad = smooth(Math.abs(facing));
+    // (it stays down while it turns round, swinging through face-on to the other side)
+    const facing = chaseHeading;
+    const quad = smooth(chaseQuad);
     return {
       lean: 0,
       step: 0,

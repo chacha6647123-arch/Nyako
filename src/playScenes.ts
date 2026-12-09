@@ -1,4 +1,4 @@
-import { CHASE_STYLE, DANCE_STYLE_COUNT, setChaseGait, setChaseHeading } from './danceMoves';
+import { CHASE_STYLE, DANCE_STYLE_COUNT, setChaseGait, setChaseHeading, setChaseQuad } from './danceMoves';
 import './play.css';
 import { t } from './i18n';
 import {
@@ -231,6 +231,7 @@ export class PlayScenesController {
   private strollLastAt = 0;
   /** Which way the cat faces, eased so it turns round instead of flipping: -1 left .. 1 right. */
   private strollFace = 0;
+  private strollQuad = 0;
   private nextStrollAt = performance.now() + 8_000 + Math.random() * 4_000;
   private danceEndAt = 0;
   private nextDanceNoteAt = 0;
@@ -1248,6 +1249,8 @@ export class PlayScenesController {
     this.strollMoves = false;
     this.strollV = 0;
     this.strollFace = 0;
+    this.strollQuad = 0;
+    setChaseQuad(0);
     this.strollLegs = 1 + Math.floor(Math.random() * 3);
     this.strollTrot = Math.random() < 0.25;
     this.strollLastAt = performance.now();
@@ -1322,20 +1325,25 @@ export class PlayScenesController {
       this.pickStrollWaypoint();
       return;
     }
+    // Turn round unhurriedly first (a good second and a half, eased at both ends), then set off
+    const side = Math.abs(dx) > 6 * r.scale ? Math.sign(dx) : Math.sign(this.strollFace) || 1;
+    const df = side - this.strollFace;
+    this.strollFace += Math.sign(df) * Math.min(Math.abs(df), 1.25 * dt);
+    const facing = Math.sin((this.strollFace * Math.PI) / 2);
+    const aligned = smooth01((this.strollFace * side - 0.55) / 0.45);
+    this.strollQuad = Math.min(1, this.strollQuad + 1.4 * dt);
     // An unhurried walk (now and then a trot), easing off into each stop
     const cruise = (this.strollTrot ? 150 : 88) * r.scale;
-    const want = Math.min(cruise, dist * 2.2 + 12 * r.scale);
+    const want = Math.min(cruise, dist * 2.2 + 12 * r.scale) * aligned;
     this.strollV += (want - this.strollV) * (1 - Math.exp(-3 * dt));
     const step = Math.min(dist, this.strollV * dt);
     this.strollX += (dx / dist) * step;
     this.strollY += (dy / dist) * step;
-    const side = Math.abs(dx) > 6 * r.scale ? Math.sign(dx) : Math.sign(this.strollFace) || 1;
-    const df = side - this.strollFace;
-    this.strollFace += Math.sign(df) * Math.min(Math.abs(df), 2.6 * dt);
-    setChaseHeading(this.strollFace * Math.min(1, this.strollV / (40 * r.scale)));
+    setChaseHeading(facing);
+    setChaseQuad(this.strollQuad);
     setChaseGait(this.strollTrot ? 0.45 : 0);
     // Looking where it is going
-    this.host.getTarget()?.setGazeOverride?.(this.strollFace * 0.5, 0.12);
+    this.host.getTarget()?.setGazeOverride?.(facing * 0.5, 0.12);
     if (this.strollMoves) this.host.windowMover?.moveTo(Math.round(this.strollX), Math.round(this.strollY));
   }
 
@@ -1688,4 +1696,9 @@ export class PlayScenesController {
     if (this.rhythmStreak % 6 === 0) this.happy(1.2);
     this.updateHud();
   }
+}
+
+function smooth01(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * (3 - 2 * t);
 }
