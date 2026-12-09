@@ -176,30 +176,3 @@
     transition: none;
   }
 }
-
-/* Dance music: one row per routine */
-.dance-music { display: flex; flex-direction: column; gap: 4px; }
-.dance-music-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.dance-music-name { flex: 0 0 auto; min-width: 4.6em; font-size: 12px; opacity: 0.9; }
-.dance-music-file {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 11px;
-  opacity: 0.55;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dance-music-file[data-own] { opacity: 0.95; }
-.dance-music-row .seg-btn {
-  flex: 0 0 auto;
-  padding: 3px 10px;
-  font-size: 11px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
-  cursor: pointer;
-}
-.dance-music-row .seg-btn:hover { background: rgba(255, 255, 255, 0.12); }
-.dance-music-note { font-size: 11px; color: #ff9a8a; }
-.dance-music-hint { font-size: 11px; opacity: 0.55; margin-top: 2px; }

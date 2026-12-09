@@ -14,13 +14,6 @@ import {
   type PlaySettings,
   type PlayState,
 } from './playShared';
-import { DANCE_STYLE_COUNT } from './danceMoves';
-import {
-  DANCE_TRACK_MAX_BYTES,
-  clearDanceTrack,
-  listDanceTrackNames,
-  saveDanceTrack,
-} from './danceMusicStore';
 
 /**
  * Menu card for the play scenes: starts mini-games, edits the scene settings and shows the affinity
@@ -55,96 +48,6 @@ function showPhotoStatus(text: string, kind: 'ok' | 'err'): void {
   el.textContent = text;
   el.dataset.kind = kind;
   el.classList.remove('hidden');
-}
-
-// ---------------------------------------------------------------- dance music (the user's own songs)
-
-let danceTrackNames: (string | null)[] = [];
-let dancePickStyle = 0;
-let danceMusicNote = '';
-
-function renderDanceMusic(): void {
-  const host = byId<HTMLDivElement>('dance-music');
-  if (!host) return;
-  host.textContent = '';
-  for (let i = 0; i < DANCE_STYLE_COUNT; i++) {
-    const row = document.createElement('div');
-    row.className = 'dance-music-row';
-    const label = document.createElement('span');
-    label.className = 'dance-music-name';
-    label.textContent = t(`play.dance_name_${i}`);
-    const file = document.createElement('span');
-    file.className = 'dance-music-file';
-    const name = danceTrackNames[i] ?? null;
-    file.textContent = name ?? t('play.dance_music_builtin');
-    file.title = name ?? '';
-    if (name) file.dataset.own = '1';
-    const pick = document.createElement('button');
-    pick.type = 'button';
-    pick.className = 'seg-btn';
-    pick.dataset.dancePick = String(i);
-    pick.textContent = t('play.dance_music_pick');
-    row.append(label, file, pick);
-    if (name) {
-      const clear = document.createElement('button');
-      clear.type = 'button';
-      clear.className = 'seg-btn';
-      clear.dataset.danceClear = String(i);
-      clear.textContent = t('play.dance_music_clear');
-      row.append(clear);
-    }
-    host.append(row);
-  }
-  if (danceMusicNote) {
-    const note = document.createElement('div');
-    note.className = 'dance-music-note';
-    note.textContent = danceMusicNote;
-    host.append(note);
-  }
-}
-
-function refreshDanceMusic(): void {
-  void listDanceTrackNames().then((names) => {
-    danceTrackNames = names;
-    renderDanceMusic();
-  });
-}
-
-function initDanceMusic(): void {
-  const host = byId<HTMLDivElement>('dance-music');
-  const input = byId<HTMLInputElement>('dance-music-file');
-  if (!host || !input) return;
-  host.addEventListener('click', (e) => {
-    const target = e.target as HTMLElement;
-    const pick = target.closest<HTMLButtonElement>('[data-dance-pick]');
-    if (pick) {
-      dancePickStyle = Number(pick.dataset.dancePick) || 0;
-      input.value = '';
-      input.click();
-      return;
-    }
-    const clear = target.closest<HTMLButtonElement>('[data-dance-clear]');
-    if (clear) {
-      danceMusicNote = '';
-      void clearDanceTrack(Number(clear.dataset.danceClear) || 0).then(refreshDanceMusic, refreshDanceMusic);
-    }
-  });
-  input.addEventListener('change', () => {
-    const file = input.files?.[0];
-    if (!file) return;
-    if (file.size > DANCE_TRACK_MAX_BYTES) {
-      danceMusicNote = t('play.dance_music_too_big');
-      renderDanceMusic();
-      return;
-    }
-    danceMusicNote = '';
-    void saveDanceTrack(dancePickStyle, file).then(refreshDanceMusic, () => {
-      danceMusicNote = t('play.dance_music_failed');
-      renderDanceMusic();
-    });
-  });
-  renderDanceMusic();
-  refreshDanceMusic();
 }
 
 function render(): void {
@@ -330,10 +233,6 @@ export function initPlayMenu(): void {
     state = loadPlayState();
     render();
   });
-  onLocaleLoaded(() => {
-    render();
-    renderDanceMusic();
-  });
+  onLocaleLoaded(render);
   render();
-  initDanceMusic();
 }
