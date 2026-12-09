@@ -5417,40 +5417,75 @@ export class KuroCatEngine3D {
       m.side = side;
       return m;
     };
-    // Ellipsoid shell in head-local units
+    // Shell in head-local units: an ellipsoid over the head whose lower half narrows into the
+    // collar and runs down inside the shoulders, so hood and jacket read as one garment
     const RX = 0.96;
     const RY = 0.8;
     const RZ = 0.84;
     const CY = 0.06;
-    // Below the widest line the shell hangs almost straight down, like draped cloth
-    const DRAPE = 0.38;
     const CZ = -0.06;
-    // Face opening: an arch that runs straight down to the lower edge
+    const END_Y = -0.92;
+    const END_R = 0.5;
+    /** Horizontal scale of the shell at height y below the widest line. */
+    const taper = (y: number): number => {
+      if (y >= CY) return 1;
+      const t = Math.min(1, (CY - y) / (CY - END_Y));
+      return 1 - (1 - END_R) * Math.pow(t, 1.5);
+    };
+    /** The front and back close in further than the sides so the collar hugs the chest. */
+    const taperZ = (y: number): number => {
+      if (y >= CY) return 1;
+      const t = Math.min(1, (CY - y) / (CY - END_Y));
+      return taper(y) * (1 - 0.42 * Math.pow(t, 1.5));
+    };
+    // Face opening: an arch that narrows below the chin into the jacket's front opening
     const OW = 0.8;
     const OH = 0.5;
     const OY = 0.06;
-    const BOTTOM = -0.56;
+    const NECK_Y = -0.5;
+    const NECK_W = 0.14;
+    const openHalf = (y: number): number => {
+      const t = Math.min(1, (OY - y) / (OY - NECK_Y));
+      const e = t * t * (3 - 2 * t);
+      return OW + (NECK_W - OW) * e;
+    };
     /** Point on the front (or back) of the shell above head-local (x, y). */
     const onShell = (x: number, y: number, back = false, lift = 0): THREE.Vector3 => {
-      const u = x / RX;
-      const k = y < CY ? DRAPE : 1;
-      const v = ((y - CY) / RY) * k;
-      const w = Math.sqrt(Math.max(0, 1 - u * u - v * v));
-      const n = new THREE.Vector3(u / RX, (v * k) / RY, ((back ? -1 : 1) * w) / RZ).normalize();
-      return new THREE.Vector3(x, y, CZ + (back ? -1 : 1) * w * RZ).addScaledVector(n, lift);
+      const sg = back ? -1 : 1;
+      if (y >= CY) {
+        const u = x / RX;
+        const v = (y - CY) / RY;
+        const w = Math.sqrt(Math.max(0, 1 - u * u - v * v));
+        const n = new THREE.Vector3(u / RX, v / RY, (sg * w) / RZ).normalize();
+        return new THREE.Vector3(x, y, CZ + sg * w * RZ).addScaledVector(n, lift);
+      }
+      const r = taper(y);
+      const u = x / (RX * r);
+      const w = Math.sqrt(Math.max(0, 1 - u * u));
+      const n = new THREE.Vector3(u / RX, 0, (sg * w) / RZ).normalize();
+      return new THREE.Vector3(x, y, CZ + sg * w * RZ * (taperZ(y) / 1)).addScaledVector(n, lift);
     };
     const normalAt = (pt: THREE.Vector3): THREE.Vector3 =>
       new THREE.Vector3(
         pt.x / (RX * RX),
-        ((pt.y - CY) * (pt.y < CY ? DRAPE * DRAPE : 1)) / (RY * RY),
+        pt.y >= CY ? (pt.y - CY) / (RY * RY) : 0,
         (pt.z - CZ) / (RZ * RZ),
       ).normalize();
 
     const sphere = new THREE.SphereGeometry(1, 96, 64);
     const sp = sphere.attributes.position;
     for (let i = 0; i < sp.count; i++) {
+      const ux = sp.getX(i);
       const uy = sp.getY(i);
-      sp.setXYZ(i, sp.getX(i) * RX, CY + (uy < 0 ? uy / DRAPE : uy) * RY, CZ + sp.getZ(i) * RZ);
+      const uz = sp.getZ(i);
+      if (uy >= 0) {
+        sp.setXYZ(i, ux * RX, CY + uy * RY, CZ + uz * RZ);
+      } else {
+        const y = CY + uy * (CY - END_Y);
+        const h = Math.sqrt(Math.max(1e-6, 1 - uy * uy));
+        const pole = uy <= -0.999;
+        sp.setXYZ(i, pole ? 0 : (ux * taper(y) * RX) / h, y, CZ + (pole ? 0 : (uz * taperZ(y) * RZ) / h));
+      }
     }
     sphere.computeVertexNormals();
     const srcIndex = sphere.index!;
@@ -5462,11 +5497,10 @@ export class KuroCatEngine3D {
       const x = (sp.getX(ia) + sp.getX(ib) + sp.getX(ic)) / 3;
       const y = (sp.getY(ia) + sp.getY(ib) + sp.getY(ic)) / 3;
       const z = (sp.getZ(ia) + sp.getZ(ib) + sp.getZ(ic)) / 3;
-      if (y < BOTTOM) continue;
       if (z > CZ) {
         const ex = x / OW;
         const ey = (y - OY) / OH;
-        if (y >= OY ? ex * ex + ey * ey < 1 : Math.abs(x) < OW) continue;
+        if (y >= OY ? ex * ex + ey * ey < 1 : Math.abs(x) < openHalf(y)) continue;
       }
       kept.push(ia, ib, ic);
     }
@@ -5476,22 +5510,16 @@ export class KuroCatEngine3D {
     const liningCol = new THREE.Color(spec.hood).multiplyScalar(0.72).getStyle();
     g.add(new THREE.Mesh(sphere.clone(), mat(liningCol, THREE.BackSide)));
 
-    // Padded hem: around the face arch, then round the back along the lower edge
+    // Padded hem round the face, running down both sides of the front opening into the jacket
     const hem: THREE.Vector3[] = [];
-    for (let y = BOTTOM; y < OY - 0.01; y += 0.13) hem.push(onShell(-OW, y));
+    const HEM_END = -0.66;
+    for (let y = HEM_END; y < OY - 0.01; y += 0.1) hem.push(onShell(-openHalf(y), y));
     for (let i = 0; i <= 20; i++) {
       const a = Math.PI - (Math.PI * i) / 20;
       hem.push(onShell(Math.cos(a) * OW, OY + Math.sin(a) * OH));
     }
-    for (let y = OY - 0.13; y > BOTTOM - 0.01; y -= 0.13) hem.push(onShell(OW, y));
-    const vB = ((BOTTOM - CY) / RY) * DRAPE;
-    const ringR = Math.sqrt(1 - vB * vB);
-    const aEdge = Math.asin(OW / (RX * ringR));
-    for (let i = 1; i < 20; i++) {
-      const a = aEdge + ((Math.PI * 2 - 2 * aEdge) * i) / 20;
-      hem.push(new THREE.Vector3(Math.sin(a) * RX * ringR, BOTTOM, CZ + Math.cos(a) * RZ * ringR));
-    }
-    const hemGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hem, true, 'centripetal'), 160, 0.058, 10, true);
+    for (let y = OY - 0.1; y > HEM_END - 0.01; y -= 0.1) hem.push(onShell(openHalf(y), y));
+    const hemGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hem, false, 'centripetal'), 160, 0.055, 10, false);
     g.add(new THREE.Mesh(hemGeo, mat(spec.teeth ? spec.trim : spec.hood)));
 
     /** Place a mesh on the shell with its +Y pointing out along the surface normal. */
