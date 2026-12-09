@@ -1951,6 +1951,7 @@ export class KuroCatEngine3D {
   private danceSpin = 0;
   private danceStride = 0;
   private danceGallop = 0;
+  private quadShadow = false;
   private danceRock = 0;
   private dancePitch = 0;
   private danceRunPhase = 0;
@@ -9065,6 +9066,19 @@ export class KuroCatEngine3D {
     const scruffSwingClamped = clamp(this.scruffSwing, -1.6, 1.6);
     const mouseTiltSin = Math.sin(mouseTiltZ) * (1 - scruff);
     this.catShadow.rotation.set(-Math.PI / 2, 0, -mouseTiltZ * (1 - scruff));
+    if (quad > 0.001) {
+      // On all fours the body is tipped forward: keep the shadow flat on the floor, under the belly and all four feet
+      const floorY = -this.watchStand / Math.max(0.01, this.catRoot.scale.y) - QUAD_LIFT + 0.004;
+      this.tmpV2.set(0, floorY, 0.5 * (QUAD_FRONT_Z + QUAD_HIND_Z) + 0.12).applyAxisAngle(X_AXIS, -this.catRoot.rotation.x);
+      this.catShadow.position.set(0, 0.003, 0.02).lerp(this.tmpV2, quad);
+      this.catShadow.rotation.x = -Math.PI / 2 - this.catRoot.rotation.x;
+      this.catShadow.scale.set(1 - 0.12 * quad, 1 + 0.45 * quad, 1);
+      this.quadShadow = true;
+    } else if (this.quadShadow) {
+      this.quadShadow = false;
+      this.catShadow.position.set(0, 0.003, 0.02);
+      this.catShadow.scale.set(1, 1, 1);
+    }
     for (const hp of this.hindPaws) {
       hp.mesh.visible = peek < 0.30;
       hp.mesh.position.set(
