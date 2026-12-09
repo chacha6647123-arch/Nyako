@@ -2006,8 +2006,8 @@ export class KuroCatEngine {
     return {
       cx: this.catCenterX,
       cy: headPt.y - 78 + bob,
-      w: 268,
-      h: 154,
+      w: 440,
+      h: 234,
     };
   }
 
@@ -2026,7 +2026,7 @@ export class KuroCatEngine {
     ctx.fillStyle = '#3a3f4a';
     for (const side of [-1, 1]) {
       ctx.save();
-      ctx.translate(side * w * 0.36, 7);
+      ctx.translate(side * 100, 7);
       ctx.rotate(side * 0.24);
       this.roundRect(ctx, -19, -4.5, 38, 9, 3);
       ctx.fill();
@@ -5672,7 +5672,7 @@ export class KuroCatEngine {
       // Both paws reach straight up to grip the two feet of the overhead TV
       paw.mode = 'gamepad';
       const a = this.getWatchTv2DAnchor();
-      paw.target = { x: a.cx + sideSign * a.w * 0.36, y: a.cy + 12 };
+      paw.target = { x: a.cx + sideSign * 100, y: a.cy + 12 };
     } else if (
       this.gamepadActive &&
       !this.isAnimeSprite2DBreed() &&
@@ -5889,7 +5889,7 @@ export class KuroCatEngine {
     this.watchAmt += ((this.watchTvActive ? 1 : 0) - this.watchAmt) * 0.16;
     if (this.watchAmt > 0.004) {
       const wa = this.watchAmt * this.watchAmt * (3 - 2 * this.watchAmt);
-      const k = 1 - 0.19 * wa;
+      const k = 1 - 0.29 * wa;
       const footY = this.catBaseY + 12 + WATCH_STAND_DROP * wa;
       ctx.translate(this.catCenterX, footY + (this.logicalH - 16 - footY) * wa);
       ctx.scale(k, k);
