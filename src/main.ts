@@ -2389,6 +2389,14 @@ const playScenes = petStageEl
         tailPickerOpen ||
         treatModeActive ||
         Boolean(fishingSnapshot.active || fishingController?.isActive()),
+      canAlert: () =>
+        !(
+          gameActive ||
+          displaySleeping ||
+          tailPickerOpen ||
+          treatModeActive ||
+          Boolean(fishingSnapshot.active || fishingController?.isActive())
+        ),
       meow: (kind, delaySec) => catAudio.playMeow(kind, delaySec),
       sfx: (kind) => {
         if (kind === 'swat') catAudio.playTreatSwat();

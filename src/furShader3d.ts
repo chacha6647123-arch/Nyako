@@ -1096,6 +1096,9 @@ export class FurShaderSystem {
               float placket = (1.0 - smoothstep(0.045, 0.056, abs(p.x))) * oFront;
               clothCol = mix(clothCol, uOutfitTrim, max(max(hemBand, colBand), placket));
               float belt = smoothstep(0.585, 0.60, p.y) * (1.0 - smoothstep(0.70, 0.715, p.y));
+              // Only the buckle strap in front and the back of the belt: at the sides the resting arms
+              // cut it into stray black pieces that read as holes under a cape
+              belt *= max(1.0 - smoothstep(0.20, 0.23, abs(p.x)), 1.0 - smoothstep(-0.12, -0.04, p.z));
               clothCol = mix(clothCol, vec3(0.012, 0.012, 0.016), belt);
               vec2 bq = vec2(p.x, p.y - 0.65);
               float bOut = (1.0 - smoothstep(0.098, 0.108, abs(bq.x))) * (1.0 - smoothstep(0.078, 0.088, abs(bq.y)));
