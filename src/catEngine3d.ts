@@ -1921,6 +1921,8 @@ export class KuroCatEngine3D {
   private watchTvActive = false;
   private festiveOutfitId: string | null = null;
   private hoodDecor: THREE.Group | null = null;
+  /** Collar part of the hoodie: rides on the shoulders so it never parts from the jacket when the head moves. */
+  private hoodYoke: THREE.Group | null = null;
   /** Tall hood toppers (fin, spikes, long ears): tucked away while a TV is held overhead. */
   private hoodToppers: THREE.Object3D[] = [];
   private watchAmt = 0;
@@ -3778,6 +3780,11 @@ export class KuroCatEngine3D {
       this.bend.z * wHead,
     );
     this.headMount.rotation.set(this.headRot.pitch, this.headRot.yaw, this.headRot.roll, 'YXZ');
+    if (this.hoodYoke) {
+      // The hoodie's collar stays with the shoulders and only gives a little with the head
+      this.hoodYoke.position.copy(this.headMount.position);
+      this.hoodYoke.rotation.set(this.headRot.pitch * 0.12, this.headRot.yaw * 0.2, this.headRot.roll * 0.12, 'YXZ');
+    }
 
     if (this.neckRuffMesh && this.neckRuffMesh.visible) {
       const ny = 1.20;
@@ -5401,18 +5408,20 @@ export class KuroCatEngine3D {
    * stay inside), open at the face, carrying the animal's eyes, ears, fin or spikes.
    */
   private rebuildHoodDecor(spec: FestiveOutfitSpec | null): void {
-    if (this.hoodDecor) {
-      this.hoodDecor.removeFromParent();
-      this.hoodDecor.traverse((o) => {
+    for (const old of [this.hoodDecor, this.hoodYoke]) {
+      if (!old) continue;
+      old.removeFromParent();
+      old.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.isMesh) {
           m.geometry.dispose();
           (m.material as THREE.Material).dispose();
         }
       });
-      this.hoodDecor = null;
-      this.hoodToppers = [];
     }
+    this.hoodDecor = null;
+    this.hoodYoke = null;
+    this.hoodToppers = [];
     if (!spec || !spec.hood) return;
     const g = new THREE.Group();
     const mat = (hex: string, side: THREE.Side = THREE.FrontSide) => {
@@ -5496,6 +5505,7 @@ export class KuroCatEngine3D {
     const SEAM_Y = -0.3;
     const kept: number[] = [];
     const keptLow: number[] = [];
+    const keptTuck: number[] = [];
     for (let i = 0; i < srcIndex.count; i += 3) {
       const ia = srcIndex.getX(i);
       const ib = srcIndex.getX(i + 1);
@@ -5508,17 +5518,52 @@ export class KuroCatEngine3D {
         const ey = (y - OY) / OH;
         if (y >= OY ? ex * ex + ey * ey < 1 : Math.abs(x) < openHalf(y)) continue;
       }
-      (y < SEAM_Y ? keptLow : kept).push(ia, ib, ic);
+      // The hood's lower edge tucks inside the slightly wider collar (and stays back from the
+      // front opening there), so turning or nodding the head never opens a gap between them
+      // That tucked strip is jacket-coloured, so even where it shows it reads as jacket
+      if (y >= SEAM_Y) kept.push(ia, ib, ic);
+      else if (y > SEAM_Y - 0.24 && (z <= CZ || Math.abs(x) > openHalf(y) + 0.34)) keptTuck.push(ia, ib, ic);
+      if (y < SEAM_Y) keptLow.push(ia, ib, ic);
     }
     const yoke = sphere.clone();
     yoke.setIndex(keptLow);
+    const yp = yoke.attributes.position;
+    for (let i = 0; i < yp.count; i++) {
+      yp.setX(i, yp.getX(i) * 1.07);
+      yp.setZ(i, CZ + (yp.getZ(i) - CZ) * 1.07);
+    }
+    const tuck = sphere.clone();
+    tuck.setIndex(keptTuck);
     sphere.setIndex(kept);
     const darker = (hex: string) => new THREE.Color(hex).multiplyScalar(0.72).getStyle();
     g.add(new THREE.Mesh(sphere, mat(spec.hood)));
-    g.add(new THREE.Mesh(yoke, mat(spec.main)));
+    g.add(new THREE.Mesh(tuck, mat(spec.main, THREE.DoubleSide)));
     // Lining seen through the opening
     g.add(new THREE.Mesh(sphere.clone(), mat(darker(spec.hood), THREE.BackSide)));
-    g.add(new THREE.Mesh(yoke.clone(), mat(darker(spec.main), THREE.BackSide)));
+    const yokeGroup = new THREE.Group();
+    yokeGroup.add(new THREE.Mesh(yoke, mat(spec.main)));
+    yokeGroup.add(new THREE.Mesh(yoke.clone(), mat(darker(spec.main), THREE.BackSide)));
+    // Rolled collar edge along the top of the yoke
+    const roll: THREE.Vector3[] = [];
+    const rT = taper(SEAM_Y) * 1.07;
+    const rTz = taperZ(SEAM_Y) * 1.07;
+    const a0 = Math.asin(Math.min(1, openHalf(SEAM_Y) / (RX * rT)));
+    for (let i = 0; i <= 40; i++) {
+      const a = a0 + ((Math.PI * 2 - 2 * a0) * i) / 40;
+      roll.push(new THREE.Vector3(Math.sin(a) * RX * rT, SEAM_Y, CZ + Math.cos(a) * RZ * rTz));
+    }
+    const rollMat = mat(spec.main);
+    yokeGroup.add(
+      new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(roll, false, 'centripetal'), 120, 0.05, 10, false), rollMat),
+    );
+    for (const end of [roll[0], roll[roll.length - 1]]) {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), rollMat.clone());
+      cap.position.copy(end);
+      yokeGroup.add(cap);
+    }
+    yokeGroup.position.copy(this.headMount.position);
+    this.catRoot.add(yokeGroup);
+    this.hoodYoke = yokeGroup;
 
     // Padded hem round the face, ending at the collar seam on both sides
     const hem: THREE.Vector3[] = [];
