@@ -8398,9 +8398,9 @@ export class KuroCatEngine3D {
       const tv = this.watchTv;
       tv.visible = this.watchAmt > 0.02;
       if (tv.visible) {
-        const bob = Math.sin(t * 1.7) * 0.014;
+        // Chicken-head stabilisation: the TV is pinned in world space and never bobs with the body
         const standing = isNaiwaStanding ? 0.30 : this.watchStand;
-        tv.position.set(this.homePos.x, mix(0.9, 2.12, watchLift) + standing + bob, this.homePos.z + 0.30);
+        tv.position.set(this.homePos.x, mix(0.9, 2.12, watchLift) + standing, this.homePos.z + 0.30);
         // Face the camera squarely so the TV reads as a clean rectangle, not a tilted trapezoid
         tv.quaternion.copy(this.camera.quaternion);
         tv.scale.setScalar(mix(0.2, 1, watchLift));

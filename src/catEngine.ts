@@ -1999,13 +1999,14 @@ export class KuroCatEngine {
     this.wakeAction();
   }
 
-  /** Bottom-centre of the TV frame, floating just above the ears. */
+  /**
+   * Bottom-centre of the TV frame, just above the ears. Fixed to the layout (not to the head or body),
+   * so the TV stays rock-steady while the cat breathes, sways and reacts underneath it.
+   */
   private getWatchTv2DAnchor(): { cx: number; cy: number; w: number; h: number } {
-    const bob = Math.sin(this.elapsed * 1.7) * 1.8;
-    const headPt = this.spinePoint(0.24, 0);
     return {
       cx: this.catCenterX,
-      cy: headPt.y - 78 + bob,
+      cy: this.catBaseY - 250,
       w: 484,
       h: 258,
     };
