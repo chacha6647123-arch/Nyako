@@ -1931,6 +1931,8 @@ export class KuroCatEngine3D {
   private danceSway = 0;
   private danceLean = 0;
   private danceStep = 1;
+  private danceKnee = 0;
+  private danceCrouch = 0;
   private danceSpin = 0;
   private danceStyle: DanceStyle = 0;
   private danceBallMesh: THREE.Mesh | null = null;
@@ -8524,10 +8526,12 @@ export class KuroCatEngine3D {
     this.danceSway = danceMix * Math.sin(Math.PI * danceBeat);
     this.danceLean = danceMix * danceBodyNow.lean;
     this.danceStep = danceBodyNow.step;
+    this.danceKnee = danceMix * danceBodyNow.knee;
+    this.danceCrouch += (danceMix * danceBodyNow.crouch - this.danceCrouch) * approach(8, dt);
     const danceBounce = danceMix * 0.085 * Math.abs(Math.sin(Math.PI * danceBeat));
     this.danceSpin = danceMix * Math.PI * 2 * danceBodyNow.spin;
     // Stand up on splayed hind legs while lifting
-    const standStill = 0.46 * watchLift;
+    const standStill = 0.46 * watchLift * (1 - 0.42 * this.danceCrouch);
     this.watchStand = standStill + danceBounce;
     if (this.watchTv) {
       const tv = this.watchTv;
@@ -8694,7 +8698,7 @@ export class KuroCatEngine3D {
       hp.mesh.rotation.z = scruff * scruffSwingClamped * 0.14 - mouseTiltZ * (1 - scruff);
       if (this.watchStand > 0.001) {
         // Feet stay planted on the floor, spread wide, while the body rises
-        hp.mesh.position.x += hp.baseX * 0.42 * watchLift;
+        hp.mesh.position.x += hp.baseX * (0.42 * watchLift + 0.2 * this.danceCrouch + 0.22 * this.danceKnee);
         hp.mesh.position.y -= this.watchStand / Math.max(0.01, this.catRoot.scale.y);
         // Dance steps: the feet take turns lifting on the beat
         hp.mesh.position.y += 0.11 * this.danceStep * Math.max(0, this.danceSway * Math.sign(hp.baseX));

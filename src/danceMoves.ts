@@ -12,7 +12,7 @@ export const DANCE_STYLE_COUNT = 4;
 /** 0 disco medley, 1 basketball, 2 seaweed, 3 wrist-roll shuffle. */
 export type DanceStyle = 0 | 1 | 2 | 3;
 
-const MOVES_PER_STYLE = [3, 3, 2, 1] as const;
+const MOVES_PER_STYLE = [3, 4, 2, 2] as const;
 const BALL_STYLE = 1;
 export const DANCE_BALL_RADIUS = 0.2;
 
@@ -29,6 +29,10 @@ export interface DanceBody {
   step: number;
   /** Twirl progress, 0..1 of a full turn. */
   spin: number;
+  /** Half squat, 0..1. */
+  crouch: number;
+  /** Knees swinging in and out on the beat, -1..1 (applied mirrored to both feet). */
+  knee: number;
 }
 
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -55,10 +59,18 @@ function midSpin(beat: number): number {
 
 export function danceBody(style: DanceStyle, move: number, beat: number): DanceBody {
   const sway = Math.sin(Math.PI * beat);
-  if (style === 1) return { lean: 0.7 * sway, step: move === 2 ? 1 : 0.6, spin: move === 2 ? midSpin(beat) : 0 };
-  if (style === 2) return { lean: 1.7 * Math.sin(Math.PI * beat * 0.5), step: 0.5, spin: 0 };
-  if (style === 3) return { lean: 1.35 * sway, step: 1.9, spin: 0 };
-  return { lean: sway, step: 1, spin: move === 2 ? midSpin(beat) : 0 };
+  if (style === 1) {
+    // Low and bouncy while dribbling, a big sideways roll for the strap pull, a twirl to finish
+    if (move === 2) return { lean: 1.6 * Math.sin(Math.PI * beat * 0.5), step: 0.4, spin: 0, crouch: 0.3, knee: 0 };
+    if (move === 3) return { lean: 0.7 * sway, step: 1, spin: midSpin(beat), crouch: 0, knee: 0 };
+    return { lean: 0.7 * sway, step: 0.6, spin: 0, crouch: 0.7, knee: 0 };
+  }
+  if (style === 2) return { lean: 1.7 * Math.sin(Math.PI * beat * 0.5), step: 0.5, spin: 0, crouch: 0, knee: 0 };
+  if (style === 3) {
+    // Half squat with the knees wobbling in and out the whole time
+    return { lean: 1.35 * sway, step: 1.2, spin: 0, crouch: 0.75, knee: Math.sin(Math.PI * 2 * beat) };
+  }
+  return { lean: sway, step: 1, spin: move === 2 ? midSpin(beat) : 0, crouch: 0, knee: 0 };
 }
 
 /** Where a front paw should be. `sd` is -1 for the left paw and 1 for the right paw. */
@@ -76,6 +88,14 @@ export function dancePaw(style: DanceStyle, move: number, beat: number, sd: numb
       const near = clamp01(0.5 + 0.5 * sway * sd);
       return set(out, sd * 0.78, mix(1.1, 0.9, near), 0.56);
     }
+    if (move === 2) {
+      // The strap pull: ball tucked on the left hip, the right paw plucks outward from its own shoulder
+      if (sd > 0) {
+        const pluck = 0.5 + 0.5 * Math.sin(Math.PI * 2 * beat);
+        return set(out, mix(0.5, 0.92, pluck), 1.16 + 0.1 * pluck, 0.56);
+      }
+      return set(out, -0.74, 0.92, 0.52);
+    }
     // Ball held high on the right paw, left paw on the hip, with a twirl
     if (sd > 0) return set(out, 0.98, 2.02 + 0.05 * sway, 0.34);
     return set(out, -0.66, 0.98, 0.5);
@@ -83,12 +103,21 @@ export function dancePaw(style: DanceStyle, move: number, beat: number, sd: numb
   if (style === 2) {
     const slow = Math.sin(Math.PI * beat * 0.5 - 0.5);
     if (move === 0) {
-      // Seaweed: both arms overhead, drifting together like weed in a current
-      // (each paw stays on its own side so the arms never sweep across the head or a headset)
-      return set(out, sd * 1.02 + 0.24 * slow, 2.1 - 0.1 * Math.abs(slow), 0.34);
+      // Seaweed: paws together high above the head, drifting like weed in a current. They meet
+      // above the ears, and the elbows bow out, so the arms frame the head instead of crossing it.
+      return set(out, sd * 0.5 + 0.28 * slow, 2.4 - 0.1 * Math.abs(slow), 0.18);
     }
     // A wave rippling from one outstretched paw to the other
     return set(out, sd * 1.05, 1.36 + 0.34 * Math.sin(Math.PI * beat - sd * 0.9), 0.24);
+  }
+  if (style === 3 && move === 1) {
+    // One paw circles overhead like a lasso while the other rests on the hip
+    const lead = Math.floor(beat / 4) % 2 === 0 ? 1 : -1;
+    if (sd === lead) {
+      const a = Math.PI * beat;
+      return set(out, sd * 0.95 + 0.2 * Math.cos(a), 2.12 + 0.12 * Math.sin(a), 0.32 + 0.14 * Math.sin(a));
+    }
+    return set(out, sd * 0.7, 0.96, 0.5);
   }
   if (style === 3) {
     const bar = beat - Math.floor(beat / 4) * 4;
@@ -126,6 +155,9 @@ export function danceBall(style: DanceStyle, move: number, beat: number, floorY:
   } else if (move === 1) {
     // V-shaped crossover: at a paw on the beat, on the floor in between
     set(out, 0.72 * sway, mix(low, 0.68, pulse), 0.62);
+  } else if (move === 2) {
+    // Tucked against the left hip
+    set(out, -0.86, 0.74, 0.6);
   } else {
     // Balanced on the raised paw
     set(out, 0.98, 2.02 + 0.05 * sway + 0.27, 0.34);

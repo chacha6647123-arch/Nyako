@@ -339,3 +339,124 @@ function release(...nodes: AudioNode[]): void {
     }
   }
 }
+
+/**
+ * Plays the music for a dance: the user's own file when they picked one for that routine (see
+ * danceMusicStore.ts), otherwise the built-in synthesised tune.
+ */
+export class DanceMusicPlayer {
+  private readonly synth: DanceMusic;
+  private audio: HTMLAudioElement | null = null;
+  private audioUrl: string | null = null;
+  private fadeTimer: number | null = null;
+  private token = 0;
+
+  constructor(
+    getOutput: () => DanceMusicOutput | null,
+    /** 0..1; 0 while sound is off or muted. */
+    private readonly getVolume: () => number,
+    private readonly loadTrack: (style: number) => Promise<{ name: string; blob: Blob } | null>,
+  ) {
+    this.synth = new DanceMusic(getOutput);
+  }
+
+  /** `onDuration` reports the length (seconds) of a user-supplied song once it is known. */
+  public start(style: number, onDuration?: (seconds: number) => void): void {
+    this.stop(0.05);
+    const token = ++this.token;
+    void this.loadTrack(style)
+      .catch(() => null)
+      .then((track) => {
+        if (token !== this.token) return;
+        if (!track || this.getVolume() <= 0 || !this.playFile(track.blob, token, style, onDuration)) {
+          this.synth.start(style);
+        }
+      });
+  }
+
+  public stop(fadeSec = 0.3): void {
+    this.token += 1;
+    this.synth.stop(fadeSec);
+    const audio = this.audio;
+    const url = this.audioUrl;
+    this.audio = null;
+    this.audioUrl = null;
+    if (this.fadeTimer !== null) {
+      window.clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+    if (!audio) return;
+    const from = audio.volume;
+    const steps = Math.max(1, Math.round((fadeSec * 1000) / 40));
+    let n = 0;
+    const timer = window.setInterval(() => {
+      n += 1;
+      try {
+        audio.volume = Math.max(0, from * (1 - n / steps));
+      } catch {
+        // ignore
+      }
+      if (n >= steps) {
+        window.clearInterval(timer);
+        try {
+          audio.pause();
+          audio.removeAttribute('src');
+          audio.load();
+        } catch {
+          // ignore
+        }
+        if (url) URL.revokeObjectURL(url);
+      }
+    }, 40);
+  }
+
+  public isPlaying(): boolean {
+    return this.synth.isPlaying() || Boolean(this.audio && !this.audio.paused);
+  }
+
+  /** 'file' while a user-supplied song is playing, 'synth' for the built-in tune. */
+  public source(): 'file' | 'synth' | null {
+    if (this.audio && !this.audio.paused) return 'file';
+    return this.synth.isPlaying() ? 'synth' : null;
+  }
+
+  private playFile(blob: Blob, token: number, style: number, onDuration?: (seconds: number) => void): boolean {
+    try {
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio();
+      audio.loop = true;
+      audio.volume = Math.max(0, Math.min(1, this.getVolume()));
+      audio.src = url;
+      this.audio = audio;
+      this.audioUrl = url;
+      const fallBack = (): void => {
+        if (token !== this.token || this.audio !== audio) return;
+        // Unplayable file: drop it and use the built-in tune rather than dancing in silence
+        this.audio = null;
+        this.audioUrl = null;
+        if (this.fadeTimer !== null) {
+          window.clearInterval(this.fadeTimer);
+          this.fadeTimer = null;
+        }
+        URL.revokeObjectURL(url);
+        this.synth.start(style);
+      };
+      audio.addEventListener('loadedmetadata', () => {
+        if (token === this.token && Number.isFinite(audio.duration) && audio.duration > 0) {
+          onDuration?.(audio.duration);
+        }
+      });
+      audio.addEventListener('error', fallBack);
+      // Keep following the app volume / mute while the song plays
+      this.fadeTimer = window.setInterval(() => {
+        if (this.audio !== audio) return;
+        const v = Math.max(0, Math.min(1, this.getVolume()));
+        if (Math.abs(audio.volume - v) > 0.01) audio.volume = v;
+      }, 500);
+      void audio.play().catch(fallBack);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}

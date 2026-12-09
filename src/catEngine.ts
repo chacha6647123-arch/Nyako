@@ -6659,7 +6659,11 @@ export class KuroCatEngine {
             side,
             hip.x + sg * 24,
             hip.y - 14,
-            hip.x + sg * (24 + 30 * wa),
+            hip.x +
+              sg *
+                (24 +
+                  30 * wa +
+                  10 * this.danceAmt * danceBody(this.danceStyle, danceMoveIndex(this.danceStyle, this.danceBeat(), this.danceMoveOffset), this.danceBeat()).knee),
             // Dance steps: the feet take turns lifting on the beat
             hip.y +
               6 +

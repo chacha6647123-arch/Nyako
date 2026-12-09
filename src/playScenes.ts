@@ -30,6 +30,8 @@ import {
 
 /** One dance: every routine loops its eight-beat (four-second) moves. */
 const DANCE_MS = 24_000;
+/** With the user's own song the cat dances for the whole song, up to this long. */
+const DANCE_OWN_SONG_MAX_SEC = 90;
 
 export interface PlayTarget {
   triggerCuriousDemo(duration?: number): void;
@@ -68,7 +70,7 @@ export interface PlayHost {
   sfx(kind: 'swat' | 'win' | 'notice' | 'shutter' | 'drops'): void;
   capturePhoto(): string | null;
   /** Start the tune for a dance routine, or stop the music with null. */
-  danceMusic?(style: number | null): void;
+  danceMusic?(style: number | null, onDuration?: (seconds: number) => void): void;
   /** Attach DOM keyboard / pointer listeners (browser preview, where no global input hook exists). */
   domInputFallback: boolean;
 }
@@ -332,7 +334,7 @@ export class PlayScenesController {
       this.danceEndAt = performance.now() + DANCE_MS;
       this.burstDanceNotes(4);
       this.say(t(`play.dance_start_${this.danceStyle}`), 4000, true);
-      this.host.danceMusic?.(this.danceStyle);
+      this.startDanceMusic();
       this.syncPassiveProps();
       return true;
     }
@@ -1080,8 +1082,19 @@ export class PlayScenesController {
     this.state.lastInteractAt = Date.now();
     this.host.meow('chirp');
     this.say(t(`play.dance_start_${this.danceStyle}`), 4000, true);
-    this.host.danceMusic?.(this.danceStyle);
+    this.startDanceMusic();
     this.syncPassiveProps();
+  }
+
+  /** Starts the routine's music; with the user's own song the dance lasts as long as the song. */
+  private startDanceMusic(): void {
+    const style = this.danceStyle;
+    const startedAt = performance.now();
+    this.host.danceMusic?.(style, (seconds) => {
+      if (!this.dancing || this.danceStyle !== style) return;
+      const sec = Math.max(DANCE_MS / 1000, Math.min(DANCE_OWN_SONG_MAX_SEC, seconds));
+      this.danceEndAt = startedAt + sec * 1000;
+    });
   }
 
   private stopDance(finished: boolean): void {
