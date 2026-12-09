@@ -487,7 +487,6 @@ function buildCustomFurMaterial3D(
     #ifdef CAT_BODY
       uniform vec4 uBend;
       uniform vec3 uHeadRot;
-      uniform vec3 uHeadShift;
     #endif
     varying vec3 vRest;
     #ifdef NECK_RUFF
@@ -554,7 +553,6 @@ function buildCustomFurMaterial3D(
           vec3 rel = vec3(pDef.x, pDef.y - HEAD_CY, pDef.z);
           rel = rot * rel;
           pDef = vec3(rel.x, rel.y + HEAD_CY, rel.z);
-          pDef += uHeadShift * headW;
           localNrm = rot * localNrm;
         }
 
