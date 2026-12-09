@@ -536,6 +536,7 @@ export class FurShaderSystem {
       // GPU body+head deformation uniforms (eliminates 4,745-vert CPU deformation + computeVertexNormals + PCIe upload every frame!)
       uBend: { value: new THREE.Vector4(0, 0, 0, 0) }, // (x, z, squash, bellySwell)
       uHeadRot: { value: new THREE.Vector3(-0.04, 0, 0) }, // (pitch, yaw, roll) Euler YXZ
+      uHeadShift: { value: new THREE.Vector3(0, 0, 0) }, // head pushed out from the shoulders (all-fours walk)
       // Optional procedural plush velvet-fur enhancement (0 = completely bypassed, zero cost for default skins)
       uPlushAmt: { value: 0 },
       uPlushSilver: { value: 0.85 },
@@ -576,6 +577,11 @@ export class FurShaderSystem {
     this.uniforms.uPlushShellThickness.value = Math.max(0.0, Math.min(0.075, cfg?.fluffRadius ?? 0.044));
   }
 
+  /** Moves the whole head (skin and all) away from its rest spot, e.g. stretched out ahead when on all fours. */
+  public setHeadShift(x: number, y: number, z: number): void {
+    (this.uniforms.uHeadShift.value as THREE.Vector3).set(x, y, z);
+  }
+
   public setBodyDeform(
     bx: number,
     bz: number,
@@ -605,6 +611,7 @@ export class FurShaderSystem {
       #ifdef CAT_BODY
         uniform vec4 uBend;
         uniform vec3 uHeadRot;
+        uniform vec3 uHeadShift;
       #endif
       varying vec3 vRest;
       varying vec3 vNormal;
@@ -669,6 +676,7 @@ export class FurShaderSystem {
             vec3 rel = vec3(pDef.x, pDef.y - HEAD_CY, pDef.z);
             rel = rot * rel;
             pDef = vec3(rel.x, rel.y + HEAD_CY, rel.z);
+            pDef += uHeadShift * headW;
             localNrm = rot * localNrm;
           }
 
@@ -1346,6 +1354,7 @@ export class FurShaderSystem {
       #ifdef CAT_BODY
         uniform vec4 uBend;
         uniform vec3 uHeadRot;
+        uniform vec3 uHeadShift;
       #endif
       uniform float uPlushAmt, uOutfit;
       uniform float uPlushShellThickness;
@@ -1420,6 +1429,7 @@ export class FurShaderSystem {
             vec3 rel = vec3(pDef.x, pDef.y - HEAD_CY, pDef.z);
             rel = rot * rel;
             pDef = vec3(rel.x, rel.y + HEAD_CY, rel.z);
+            pDef += uHeadShift * headW;
             localNrm = rot * localNrm;
           }
 

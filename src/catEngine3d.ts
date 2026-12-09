@@ -1407,6 +1407,8 @@ const QUAD_BACK = 0.72;
 const QUAD_LIFT = 0.27;
 const QUAD_FRONT_Z = 1.02;
 const QUAD_HIND_Z = 0.18;
+const QUAD_NECK_Y = 0.2;
+const QUAD_NECK_Z = -0.1;
 
 export class KuroCatEngine3D {
   public showKeyBubbles = true;
@@ -1952,6 +1954,7 @@ export class KuroCatEngine3D {
   private danceStride = 0;
   private danceGallop = 0;
   private quadShadow = false;
+  private headShifted = false;
   private danceRock = 0;
   private dancePitch = 0;
   private danceRunPhase = 0;
@@ -3816,6 +3819,14 @@ export class KuroCatEngine3D {
       HEAD_CY * (1 - this.bend.squash * sHead),
       this.bend.z * wHead,
     );
+    // On all fours the neck stretches out so the head (and chin) stands clear of the chest
+    const neck = clamp(this.dancePitch / 1.15, 0, 1);
+    if (neck > 0.001 || this.headShifted) {
+      this.headShifted = neck > 0.001;
+      this.headMount.position.y += QUAD_NECK_Y * neck;
+      this.headMount.position.z += QUAD_NECK_Z * neck;
+      this.furSystem.setHeadShift(0, QUAD_NECK_Y * neck, QUAD_NECK_Z * neck);
+    }
     this.headMount.rotation.set(this.headRot.pitch, this.headRot.yaw, this.headRot.roll, 'YXZ');
     if (this.hoodYoke) {
       // The hoodie's collar stays with the shoulders and only gives a little with the head
