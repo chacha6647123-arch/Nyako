@@ -1,4 +1,5 @@
 import { drawWatchTvScreen } from './watchTvScreen';
+import { DANCE_BALL_RADIUS, danceBall, danceBody, danceMoveIndex, dancePaw, normalizeDanceStyle, type DanceStyle } from './danceMoves';
 import { getFestiveOutfit, type FestiveOutfitSpec } from './festiveOutfits';
 import {
   KEYBOARD_LAYOUTS,
@@ -47,6 +48,9 @@ export const LOGICAL_W = 420;
 export const LOGICAL_H = 440;
 /** How far the hind legs extend below the seated body when the cat stands to lift the TV. */
 const WATCH_STAND_DROP = 46;
+/** Pixels per 3D-local unit when the 2D cat dances the shared choreography. */
+const DANCE_PX_X = 108;
+const DANCE_PX_Y = 106;
 export type CatBreed = 'black' | 'ragdoll' | 'dafeiyu';
 
 export interface Fishing2DPose {
@@ -1126,9 +1130,11 @@ export class KuroCatEngine {
     const footY = this.catBaseY + 12 + WATCH_STAND_DROP * wa;
     const footTarget = footY + (this.logicalH - 16 - footY) * room;
     const dance = this.danceAmt;
-    const sway = dance * Math.sin(Math.PI * this.danceBeat());
+    const beat = this.danceBeat();
+    const sway = dance * Math.sin(Math.PI * beat);
+    const lean = dance * danceBody(this.danceStyle, danceMoveIndex(this.danceStyle, beat, this.danceMoveOffset), beat).lean;
     return {
-      offsetX: base.offsetX + base.uniformScale * (this.catCenterX * (1 - k) + 9 * sway * k),
+      offsetX: base.offsetX + base.uniformScale * (this.catCenterX * (1 - k) + 9 * lean * k),
       offsetY: base.offsetY + base.uniformScale * (footTarget - k * footY - 8 * Math.abs(sway) * k),
       uniformScale: base.uniformScale * k,
     };
@@ -2267,12 +2273,59 @@ export class KuroCatEngine {
   }
 
   /** Dance mode: the cat stands up, puts the desk away and dances through a few moves. */
-  public setDanceActive(active: boolean): void {
+  public setDanceActive(active: boolean, style = 0): void {
     const next = Boolean(active);
-    if (next === this.danceActive) return;
+    const nextStyle = normalizeDanceStyle(style);
+    if (next === this.danceActive && (!next || nextStyle === this.danceStyle)) return;
+    if (next && (!this.danceActive || nextStyle !== this.danceStyle)) {
+      // Every routine starts from its first move
+      this.danceStyle = nextStyle;
+      this.danceStartMs = performance.now();
+      this.danceMoveOffset = 0;
+    }
     this.danceActive = next;
-    if (next) this.danceStartMs = performance.now();
     this.wakeAction();
+  }
+
+  /** Basketball prop for the dance routines that use one. */
+  private drawDanceBall2D(ctx: CanvasRenderingContext2D): void {
+    if (this.danceAmt < 0.25) return;
+    const beat = this.danceBeat();
+    const move = danceMoveIndex(this.danceStyle, beat, this.danceMoveOffset);
+    const floorLocal = -(12 + WATCH_STAND_DROP) / DANCE_PX_Y;
+    if (!danceBall(this.danceStyle, move, beat, floorLocal, this.danceTmp)) return;
+    const x = this.catCenterX + this.danceTmp.x * DANCE_PX_X;
+    const y = this.catBaseY - this.danceTmp.y * DANCE_PX_Y;
+    const r = DANCE_BALL_RADIUS * DANCE_PX_X * Math.min(1, (this.danceAmt - 0.25) / 0.5);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#f07a1c';
+    ctx.fill();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255, 190, 110, 0.55)';
+    ctx.beginPath();
+    ctx.arc(-r * 0.3, -r * 0.35, r * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#2a1608';
+    ctx.lineWidth = Math.max(1.2, r * 0.1);
+    ctx.beginPath();
+    ctx.moveTo(-r, 0);
+    ctx.lineTo(r, 0);
+    ctx.moveTo(0, -r);
+    ctx.lineTo(0, r);
+    ctx.moveTo(-r * 0.62, -r);
+    ctx.quadraticCurveTo(-r * 0.1, 0, -r * 0.62, r);
+    ctx.moveTo(r * 0.62, -r);
+    ctx.quadraticCurveTo(r * 0.1, 0, r * 0.62, r);
+    ctx.stroke();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = '#2a1608';
+    ctx.lineWidth = Math.max(1.2, r * 0.1);
+    ctx.stroke();
   }
 
   /** Skip to the next dance move (e.g. when the cat is tapped mid-dance). */
@@ -2548,6 +2601,8 @@ export class KuroCatEngine {
   private danceAmt = 0;
   private danceStartMs = 0;
   private danceMoveOffset = 0;
+  private danceStyle: DanceStyle = 0;
+  private readonly danceTmp = { x: 0, y: 0, z: 0 };
   private festiveOutfit: FestiveOutfitSpec | null = null;
   private fishing2dHook: Fishing2DHook | null = null;
   private fishing2dPose: Fishing2DPose | null = null;
@@ -4944,6 +4999,8 @@ export class KuroCatEngine {
     const idleMs = now - this.lastInputAt;
     const blockingSleep =
       this.agentThinking ||
+      this.watchTvActive ||
+      this.danceActive ||
       scruffWanted ||
       dizzyActive ||
       peekWanted ||
@@ -4953,6 +5010,10 @@ export class KuroCatEngine {
       this.petEnergy >= 0.15 ||
       (this.pad.enabled && this.pad.points.length > 0) ||
       (this.idleAct !== null && ['doze', 'yawn', 'stretch', 'groom', 'knead'].includes(this.idleAct.kind));
+    if (this.asleep && (this.watchTvActive || this.danceActive)) {
+      // Asked to dance or hold the TV while napping: wake up for it
+      this.asleep = false;
+    }
     if (isCatMode && !this.privacyMode && !this.asleep && !blockingSleep && idleMs > sleepAfterMs) {
       this.asleep = true;
       this.isCross = false;
@@ -5973,21 +6034,10 @@ export class KuroCatEngine {
     ) {
       paw.mode = 'gamepad';
       const beat = this.danceBeat();
-      const sway = Math.sin(Math.PI * beat);
-      const move = (Math.floor(beat / 8) + this.danceMoveOffset) % 3;
-      const cx = this.catCenterX;
-      const by = this.catBaseY;
-      if (move === 0) {
-        // Both paws overhead, waving side to side together
-        paw.target = { x: cx + sideSign * 76 + 32 * sway, y: by - 214 + 8 * Math.cos(Math.PI * 2 * beat) };
-      } else if (move === 1) {
-        // Disco: one paw points up while the other swings down, swapping every beat
-        const up = 0.5 + 0.5 * Math.tanh(2.6 * sway) * sideSign;
-        paw.target = { x: cx + sideSign * (112 - 10 * up), y: by - 92 - 132 * up };
-      } else {
-        // Shimmy with both paws stretched out
-        paw.target = { x: cx + sideSign * 124, y: by - 150 + 16 * Math.sin(Math.PI * 2 * beat) * sideSign };
-      }
+      const move = danceMoveIndex(this.danceStyle, beat, this.danceMoveOffset);
+      // Same choreography as the 3D cat, scaled from its local units to pixels
+      const p = dancePaw(this.danceStyle, move, beat, sideSign, this.danceTmp);
+      paw.target = { x: this.catCenterX + p.x * DANCE_PX_X, y: this.catBaseY - p.y * DANCE_PX_Y };
     } else if (
       this.gamepadActive &&
       !this.isAnimeSprite2DBreed() &&
@@ -6611,7 +6661,12 @@ export class KuroCatEngine {
             hip.y - 14,
             hip.x + sg * (24 + 30 * wa),
             // Dance steps: the feet take turns lifting on the beat
-            hip.y + 6 + WATCH_STAND_DROP * wa - 12 * Math.max(0, this.danceAmt * Math.sin(Math.PI * this.danceBeat()) * sg),
+            hip.y +
+              6 +
+              WATCH_STAND_DROP * wa -
+              12 *
+                danceBody(this.danceStyle, 0, this.danceBeat()).step *
+                Math.max(0, this.danceAmt * Math.sin(Math.PI * this.danceBeat()) * sg),
             0.3,
             false,
           );
@@ -6663,6 +6718,9 @@ export class KuroCatEngine {
       }
       if (!fishingRc && this.treatPopScale > 0.01 && peekP < 0.35) {
         this.drawTreatStick2D(ctx);
+      }
+      if (!fishingRc && this.danceActive && peekP < 0.3) {
+        this.drawDanceBall2D(ctx);
       }
       if (!fishingRc && this.watchTvActive && peekP < 0.78) {
         this.drawWatchTv2D(ctx, peekP);

@@ -1,3 +1,4 @@
+import { DANCE_BALL_RADIUS, danceBall, danceBody, danceMoveIndex, dancePaw, normalizeDanceStyle, type DanceStyle } from './danceMoves';
 import { drawWatchTvScreen } from './watchTvScreen';
 import { getFestiveOutfit } from './festiveOutfits';
 import * as THREE from 'three';
@@ -1928,7 +1929,11 @@ export class KuroCatEngine3D {
   private danceClock = 0;
   private danceMoveOffset = 0;
   private danceSway = 0;
+  private danceLean = 0;
+  private danceStep = 1;
   private danceSpin = 0;
+  private danceStyle: DanceStyle = 0;
+  private danceBallMesh: THREE.Mesh | null = null;
   private watchTv: THREE.Group | null = null;
   private watchSparks: THREE.Mesh[] = [];
   private watchLegs: Array<{ s: -1 | 1; limb: SimpleLimb3D; hip: THREE.Vector3; foot: THREE.Vector3 }> = [];
@@ -4752,6 +4757,7 @@ export class KuroCatEngine3D {
       this.danceAmt = 0;
       this.watchStand = 0;
       if (this.watchTv) this.watchTv.visible = false;
+      if (this.danceBallMesh) this.danceBallMesh.visible = false;
       for (const leg of this.watchLegs) {
         leg.limb.fill.mesh.visible = false;
         for (const c of leg.limb.caps) c.visible = false;
@@ -5393,12 +5399,62 @@ export class KuroCatEngine3D {
   }
 
   /** Dance mode: the cat stands up, puts the desk away and dances through a few moves. */
-  public setDanceActive(active: boolean): void {
+  public setDanceActive(active: boolean, style = 0): void {
     const next = Boolean(active);
-    if (next === this.danceActive) return;
+    const nextStyle = normalizeDanceStyle(style);
+    if (next === this.danceActive && (!next || nextStyle === this.danceStyle)) return;
+    if (next && nextStyle !== this.danceStyle) {
+      // A different routine starts from its first move
+      this.danceStyle = nextStyle;
+      this.danceClock = 0;
+      this.danceMoveOffset = 0;
+    }
     this.danceActive = next;
     if (next) this.ensureWatchTv();
     this.wake();
+  }
+
+  private ensureDanceBall(): THREE.Mesh {
+    if (this.danceBallMesh) return this.danceBallMesh;
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 128;
+    const c = canvas.getContext('2d');
+    if (c) {
+      const g = c.createLinearGradient(0, 0, 0, 128);
+      g.addColorStop(0, '#ff9a3d');
+      g.addColorStop(0.55, '#f07a1c');
+      g.addColorStop(1, '#c9590e');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 256, 128);
+      c.strokeStyle = '#2a1608';
+      c.lineWidth = 5;
+      // Seams: the equator, two meridians and the two curved side seams
+      c.beginPath();
+      c.moveTo(0, 64);
+      c.lineTo(256, 64);
+      for (const x of [0, 128, 256]) {
+        c.moveTo(x, 0);
+        c.lineTo(x, 128);
+      }
+      for (const x of [64, 192]) {
+        c.moveTo(x - 26, 0);
+        c.quadraticCurveTo(x + 26, 64, x - 26, 128);
+        c.moveTo(x + 26, 0);
+        c.quadraticCurveTo(x - 26, 64, x + 26, 128);
+      }
+      c.stroke();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const ball = new THREE.Mesh(
+      new THREE.SphereGeometry(DANCE_BALL_RADIUS, 28, 20),
+      new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }),
+    );
+    ball.visible = false;
+    this.scene.add(ball);
+    this.danceBallMesh = ball;
+    return ball;
   }
 
   /** Skip to the next dance move (e.g. when the cat is tapped mid-dance). */
@@ -8462,13 +8518,14 @@ export class KuroCatEngine3D {
     else this.danceClock = 0;
     const danceBeat = this.danceClock * 2;
     const danceSeg = Math.floor(danceBeat / 8);
-    const danceMove = (danceSeg + this.danceMoveOffset) % 3;
-    const danceSegBeat = danceBeat - danceSeg * 8;
+    void danceSeg;
+    const danceMove = danceMoveIndex(this.danceStyle, danceBeat, this.danceMoveOffset);
+    const danceBodyNow = danceBody(this.danceStyle, danceMove, danceBeat);
     this.danceSway = danceMix * Math.sin(Math.PI * danceBeat);
+    this.danceLean = danceMix * danceBodyNow.lean;
+    this.danceStep = danceBodyNow.step;
     const danceBounce = danceMix * 0.085 * Math.abs(Math.sin(Math.PI * danceBeat));
-    // Move 2 is a full twirl in the middle of its eight beats
-    this.danceSpin =
-      danceMove === 2 ? danceMix * Math.PI * 2 * smoothstep(0, 1, clamp((danceSegBeat - 1.5) / 4, 0, 1)) : 0;
+    this.danceSpin = danceMix * Math.PI * 2 * danceBodyNow.spin;
     // Stand up on splayed hind legs while lifting
     const standStill = 0.46 * watchLift;
     this.watchStand = standStill + danceBounce;
@@ -8559,7 +8616,7 @@ export class KuroCatEngine3D {
     this.bend.x = this.sShift.step(targetShift * peekCalm, dt) * peekCalm;
     this.bend.z = this.sHunch.step(targetHunch * peekCalm, dt) * peekCalm;
     // Dancing: the shoulders swing against the hips
-    this.bend.x += 0.12 * this.danceSway;
+    this.bend.x += 0.12 * this.danceLean;
     this.bend.squash = this.sSquash.step(targetSquash, dt);
     this.bend.bellySwell =
       (this.sleepAmt * 0.095 - scruff * 0.16 - this.stretchAmt * 0.05) * peekCalm;
@@ -8569,8 +8626,8 @@ export class KuroCatEngine3D {
     const scruffRotZ = clamp(scruff * this.scruffSwing * 0.21, -0.38, 0.38);
     const mouseTiltZ = 0.022 * mouseLean;
     const mouseScootX = -0.11 * mouseLean;
-    const baseRotZ = clamp(scruffRotZ + mouseTiltZ - 0.05 * this.danceSway, -0.38, 0.38);
-    const baseRootX = this.homePos.x + Math.sin(scruffRotZ) * 1.32 + mouseScootX + 0.09 * this.danceSway;
+    const baseRotZ = clamp(scruffRotZ + mouseTiltZ - 0.05 * this.danceLean, -0.38, 0.38);
+    const baseRootX = this.homePos.x + Math.sin(scruffRotZ) * 1.32 + mouseScootX + 0.09 * this.danceLean;
     const baseRootY =
       this.homePos.y + scruff * 0.08 + (1 - Math.cos(scruffRotZ)) * 0.55 + (isNaiwaStanding ? 0 : this.watchStand);
     const baseRootZ = this.homePos.z;
@@ -8605,6 +8662,24 @@ export class KuroCatEngine3D {
     if (this.danceAmt > 0 || this.catRoot.rotation.y !== 0) {
       this.catRoot.rotation.y = this.danceAmt > 0 ? this.danceSpin : 0;
     }
+    if (this.danceAmt > 0 || this.danceBallMesh?.visible) {
+      // Basketball prop for the routines that use one
+      const floorLocal = -this.watchStand / Math.max(0.01, this.catRoot.scale.y);
+      const hasBall =
+        this.danceAmt > 0.25 && danceBall(this.danceStyle, danceMove, danceBeat, floorLocal, this.tmpV2);
+      if (hasBall) {
+        const ball = this.ensureDanceBall();
+        this.catRoot.updateMatrixWorld(true);
+        const target = this.tmpV2.applyMatrix4(this.catRoot.matrixWorld);
+        if (!ball.visible) ball.position.copy(target);
+        else ball.position.lerp(target, approach(26, dt));
+        ball.visible = true;
+        ball.scale.setScalar(this.catRoot.scale.y * smoothstep(0.25, 0.8, this.danceAmt));
+        ball.rotation.y += dt * 2.4;
+      } else if (this.danceBallMesh) {
+        this.danceBallMesh.visible = false;
+      }
+    }
     const scruffSwingClamped = clamp(this.scruffSwing, -1.6, 1.6);
     const mouseTiltSin = Math.sin(mouseTiltZ) * (1 - scruff);
     this.catShadow.rotation.set(-Math.PI / 2, 0, -mouseTiltZ * (1 - scruff));
@@ -8622,7 +8697,7 @@ export class KuroCatEngine3D {
         hp.mesh.position.x += hp.baseX * 0.42 * watchLift;
         hp.mesh.position.y -= this.watchStand / Math.max(0.01, this.catRoot.scale.y);
         // Dance steps: the feet take turns lifting on the beat
-        hp.mesh.position.y += 0.11 * Math.max(0, this.danceSway * Math.sign(hp.baseX));
+        hp.mesh.position.y += 0.11 * this.danceStep * Math.max(0, this.danceSway * Math.sign(hp.baseX));
       }
     }
     if (this.watchLegs.length) {
@@ -8839,7 +8914,7 @@ export class KuroCatEngine3D {
     this.headRot.pitch = this.sPitch.step(targetPitch, dt);
     this.headRot.yaw = this.sYaw.step(targetYaw, dt);
     this.headRot.roll =
-      this.sRoll.step(targetRoll, dt) + wakeShake + this.boopShake + dizzyRecoveryShake - 0.14 * this.danceSway;
+      this.sRoll.step(targetRoll, dt) + wakeShake + this.boopShake + dizzyRecoveryShake - 0.14 * clamp(this.danceLean, -1.2, 1.2);
 
     // Deform one-piece body+head smoothly & sync headMount + optional collar!
     this.deformCatBody();
@@ -9437,18 +9512,7 @@ export class KuroCatEngine3D {
 
       if (activeForDance) {
         const sd = isLeft ? -1 : 1;
-        const sway = this.danceSway;
-        if (danceMove === 0) {
-          // Both paws overhead, waving side to side together
-          this.tmpV1.set(sd * 1.0 + 0.16 * sway, 2.08 + 0.07 * Math.cos(Math.PI * 2 * danceBeat), 0.34);
-        } else if (danceMove === 1) {
-          // Disco: one paw points up while the other swings down, swapping every beat
-          const up = 0.5 + 0.5 * Math.tanh(2.6 * sway) * sd;
-          this.tmpV1.set(sd * mix(0.82, 1.02, up), mix(0.92, 2.08, up), mix(0.44, 0.34, up));
-        } else {
-          // Twirl with both paws stretched out
-          this.tmpV1.set(sd * 0.96, 1.36 + 0.06 * sway * sd, 0.14);
-        }
+        dancePaw(this.danceStyle, danceMove, danceBeat, sd, this.tmpV1);
         this.tmpV1.applyMatrix4(this.catRoot.matrixWorld);
         paw.pos.lerp(this.tmpV1, approach(13, dt));
         paw.spring.x.copy(paw.pos);

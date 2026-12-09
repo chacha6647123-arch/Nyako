@@ -1,3 +1,4 @@
+import { DANCE_STYLE_COUNT } from './danceMoves';
 import './play.css';
 import { t } from './i18n';
 import {
@@ -27,6 +28,9 @@ import {
  * (tapping the cat itself is always accepted as an alternative).
  */
 
+/** One dance: every routine loops its eight-beat (four-second) moves. */
+const DANCE_MS = 24_000;
+
 export interface PlayTarget {
   triggerCuriousDemo(duration?: number): void;
   triggerCrossDemo(): void;
@@ -41,7 +45,7 @@ export interface PlayTarget {
   /** Put the desk away and let the cat lift a TV overhead with both paws. */
   setWatchTvActive?(active: boolean): void;
   /** Put the desk away and let the cat stand up and dance. */
-  setDanceActive?(active: boolean): void;
+  setDanceActive?(active: boolean, style?: number): void;
   /** Skip to the next dance move. */
   nextDanceMove?(): void;
   /** Paint a full-body festive outfit onto the cat (null takes it off). */
@@ -188,6 +192,8 @@ export class PlayScenesController {
   private dancing = false;
   private danceEndAt = 0;
   private nextDanceNoteAt = 0;
+  /** Which routine is playing; every new dance moves on to the next one. */
+  private danceStyle = -1;
 
   // Mini-games
   private game: MiniGame | null = null;
@@ -318,11 +324,13 @@ export class PlayScenesController {
     }
     if (this.game === 'rps') return true;
     if (this.dancing) {
-      // A tap mid-dance asks for the next move
-      this.host.getTarget()?.nextDanceMove?.();
+      // A tap mid-dance switches to the next routine
+      this.danceStyle = (this.danceStyle + 1) % DANCE_STYLE_COUNT;
       this.host.meow('chirp');
-      this.danceEndAt = Math.max(this.danceEndAt, performance.now() + 6000);
+      this.danceEndAt = performance.now() + DANCE_MS;
       this.burstDanceNotes(4);
+      this.say(t(`play.dance_start_${this.danceStyle}`), 4000, true);
+      this.syncPassiveProps();
       return true;
     }
     this.state.lastInteractAt = Date.now();
@@ -662,7 +670,7 @@ export class PlayScenesController {
 
     // The engine itself draws the TV, hides the keyboard and raises both paws
     this.host.getTarget()?.setWatchTvActive?.(this.watching && !busy);
-    this.host.getTarget()?.setDanceActive?.(this.dancing && !busy);
+    this.host.getTarget()?.setDanceActive?.(this.dancing && !busy, Math.max(0, this.danceStyle));
     // Speech bubbles drop to the bottom edge so nothing ever covers the TV
     document.documentElement.classList.toggle('play-watching', this.watching && !busy);
     this.host.getTarget()?.setFestiveOutfit?.(this.settings.outfit);
@@ -1062,12 +1070,13 @@ export class PlayScenesController {
     this.comboEl?.remove();
     this.comboEl = null;
     this.dancing = true;
+    this.danceStyle = (this.danceStyle + 1) % DANCE_STYLE_COUNT;
     const now = performance.now();
-    this.danceEndAt = now + 24_000;
+    this.danceEndAt = now + DANCE_MS;
     this.nextDanceNoteAt = now + 700;
     this.state.lastInteractAt = Date.now();
     this.host.meow('chirp');
-    this.say(t('play.dance_start'), 4000, true);
+    this.say(t(`play.dance_start_${this.danceStyle}`), 4000, true);
     this.syncPassiveProps();
   }
 
