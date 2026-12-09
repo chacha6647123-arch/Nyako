@@ -231,7 +231,7 @@ export class PlayScenesController {
   private strollLastAt = 0;
   /** Which way the cat faces, eased so it turns round instead of flipping: -1 left .. 1 right. */
   private strollFace = 0;
-  private nextStrollAt = performance.now() + 10_000 + Math.random() * 8_000;
+  private nextStrollAt = performance.now() + 8_000 + Math.random() * 4_000;
   private danceEndAt = 0;
   private nextDanceNoteAt = 0;
   /** Which routine is playing; every new dance moves on to the next one. */
@@ -1298,7 +1298,7 @@ export class PlayScenesController {
     cancelAnimationFrame(this.strollRaf);
     setChaseHeading(0);
     this.host.getTarget()?.setGazeOverride?.(null);
-    this.nextStrollAt = performance.now() + 20_000 + Math.random() * 30_000;
+    this.nextStrollAt = performance.now() + 8_000 + Math.random() * 4_000;
     this.syncPassiveProps();
   }
 
