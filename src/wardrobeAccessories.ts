@@ -1150,6 +1150,7 @@ export function createAccessory3DPreviewMesh(
 
 interface Engine3DInternals {
   scene?: THREE.Scene;
+  watchAmt?: number;
   headMount: THREE.Group;
   catRoot: THREE.Group;
   headsetGroup?: THREE.Group;
@@ -1348,7 +1349,7 @@ export class AccessoryStage3D {
       // instead, otherwise a nod (fishing, grooming) drives the hem straight through the body.
       const lx = clampNum(Math.atan(bz * dw), -0.3, 0.3);
       const lz = clampNum(-Math.atan(bx * dw), -0.3, 0.3);
-      this.neckGroup.rotation.set(ax * 0.22 + lx, ay * 0.3, az * 0.22 + lz, 'YXZ');
+      this.neckGroup.rotation.set(ax * 0.22 + lx, ay * 0.3, az * 0.55 + lz, 'YXZ');
     } else {
       this.neckGroup.rotation.set(ax + tx * shearMix, ay, az + tz * shearMix, 'YXZ');
     }
@@ -1361,7 +1362,12 @@ export class AccessoryStage3D {
     const nt = getSlotTransform(this.currentLoadout, 'neck');
     this.neckGroup.position.x += nt.x * 0.30;
     this.neckGroup.position.y += nt.y * 0.28;
-    this.neckGroup.scale.set(s * nt.scale, nt.scale, s * nt.scale);
+    // Standing with the paws raised (TV, dancing): a cape gathers up into a short collar so the
+    // shoulders are free and the arms never poke through the cloth
+    const raised = draped ? smoothstepNum(0, 1, typeof raw.watchAmt === 'number' ? raw.watchAmt : 0) : 0;
+    const gatherY = mixNum(1, 0.62, raised);
+    const gatherR = mixNum(1, 0.94, raised);
+    this.neckGroup.scale.set(s * nt.scale * gatherR, nt.scale * gatherY, s * nt.scale * gatherR);
     this.neckGroup.updateMatrixWorld(true);
   }
 

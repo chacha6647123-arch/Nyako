@@ -84,7 +84,8 @@ export function dancePaw(style: DanceStyle, move: number, beat: number, sd: numb
     const slow = Math.sin(Math.PI * beat * 0.5 - 0.5);
     if (move === 0) {
       // Seaweed: both arms overhead, drifting together like weed in a current
-      return set(out, sd * 0.62 + 0.5 * slow, 2.1 - 0.1 * Math.abs(slow), 0.3);
+      // (each paw stays on its own side so the arms never sweep across the head or a headset)
+      return set(out, sd * 1.02 + 0.24 * slow, 2.1 - 0.1 * Math.abs(slow), 0.34);
     }
     // A wave rippling from one outstretched paw to the other
     return set(out, sd * 1.05, 1.36 + 0.34 * Math.sin(Math.PI * beat - sd * 0.9), 0.24);
