@@ -1,0 +1,210 @@
+name: Build Nyako for macOS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/nyako-mac.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nyako-mac
+  cancel-in-progress: true
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Apply Nyako changes (one time)
+        run: |
+          cat > /tmp/nyako-rebrand.py <<'PYEOF'
+          #!/usr/bin/env python3
+          """One-time rebrand of KuroCat -> Nyako. Run from the repository root.
+
+          Nyako is a modified version of KuroCat (MIT License, (c) 2026 KuroCat Contributors).
+          """
+          import json
+          import re
+          from pathlib import Path
+
+
+          def rd(p):
+              with open(p, encoding="utf-8", newline="") as fh:
+                  return fh.read()
+
+
+          def wr(p, s):
+              with open(p, "w", encoding="utf-8", newline="") as fh:
+                  fh.write(s)
+
+          OWNER = "chacha6647123-arch"
+          NAME = "Nyako"
+
+
+          def edit(path, fn):
+              p = Path(path)
+              s = rd(p)
+              new = fn(s)
+              if new == s:
+                  raise SystemExit(f"no change in {path}")
+              wr(p, new)
+
+
+          def must_replace(s, old, new, count=None):
+              if old not in s:
+                  raise SystemExit(f"pattern not found: {old[:60]}")
+              if count is not None and s.count(old) != count:
+                  raise SystemExit(f"expected {count}x: {old[:60]}")
+              return s.replace(old, new)
+
+
+          # 1. Display name in translations and HTML pages (not URLs, paths or file names)
+          display = re.compile(r"(?<![/\\\w.-])KuroCat(?![\w./\\-])")
+          for f in sorted(Path("locales").glob("*.json")) + [Path(x) for x in
+                    ["index.html", "menu.html", "obs.html", "wardrobe.html", "android-web.html"]]:
+              s = rd(f)
+              s2 = display.sub(NAME, s).replace(f"🐈‍⬛ {NAME} 小黑猫", f"🐈‍⬛ {NAME}")
+              if f.name == "zh-CN.json":
+                  s2 = s2.replace(f'"header": "🐈‍⬛ {NAME}"', f'"header": "🐈‍⬛ {NAME}"')
+              wr(f, s2)
+              if f.suffix == ".json":
+                  json.loads(s2)
+
+          # 2. Visible strings in the front-end code
+          for f in Path("src").glob("*.ts"):
+              s = rd(f)
+              s2 = (s.replace("'KuroCat Live'", f"'{NAME} Live'")
+                     .replace("${emoji} KuroCat", "${emoji} " + NAME)
+                     .replace("'KuroCat 电竞耳机'", f"'{NAME} 电竞耳机'"))
+              if f.name == "main.ts":
+                  s2 = must_replace(s2, "hint.textContent = 'KuroCat';", f"hint.textContent = '{NAME}';")
+              wr(f, s2)
+
+          # 3. App identity
+          conf = Path("src-tauri/tauri.conf.json")
+          c = json.loads(rd(conf))
+          c["productName"] = NAME
+          c["mainBinaryName"] = NAME
+          c["identifier"] = "com.nyako.pet"
+          c["app"]["windows"][0]["title"] = NAME
+          c["bundle"]["publisher"] = NAME
+          wr(conf, json.dumps(c, indent=2, ensure_ascii=False) + "\n")
+
+          for f in ["src-tauri/src/config.rs", "src-tauri/src/updater.rs", "src-tauri/src/lib.rs",
+                    "src-tauri/src/progress.rs", "scripts/macos-codesign.sh"]:
+              edit(f, lambda s: s.replace("com.kurocat.pet", "com.nyako.pet"))
+
+          edit("scripts/macos-codesign.sh", lambda s: must_replace(
+              s, 'CERT_NAME="${MACOS_SIGNING_CERT_NAME:-KuroCat Code Signing}"',
+              'CERT_NAME="${MACOS_SIGNING_CERT_NAME:-Nyako Code Signing}"'))
+
+          # 4. Updates come only from this fork's own GitHub releases
+          def updater(s):
+              s = must_replace(s,
+                  'const OFFICIAL_API_LATEST: &str = "https://kurocat.org/releases/latest.json";\n'
+                  'const QIANYI_API_LATEST: &str = "https://qianyi.one/kurocat/releases/latest.json";\n'
+                  'const REPO_API_LATEST: &str = "https://api.github.com/repos/qianyiai/KuroCat/releases/latest";\n'
+                  'const REPO_RELEASES_PAGE: &str = "https://github.com/qianyiai/KuroCat/releases/latest";',
+                  '// Nyako: only check this fork\'s own GitHub releases; the upstream KuroCat mirrors are not used.\n'
+                  '#[allow(dead_code)]\n'
+                  'const OFFICIAL_API_LATEST: &str = "https://kurocat.org/releases/latest.json";\n'
+                  '#[allow(dead_code)]\n'
+                  'const QIANYI_API_LATEST: &str = "https://qianyi.one/kurocat/releases/latest.json";\n'
+                  'const MIRROR_LATEST_URLS: [&str; 0] = [];\n'
+                  f'const REPO_API_LATEST: &str = "https://api.github.com/repos/{OWNER}/{NAME}/releases/latest";\n'
+                  f'const REPO_RELEASES_PAGE: &str = "https://github.com/{OWNER}/{NAME}/releases/latest";')
+              s = must_replace(s, "for url in [OFFICIAL_API_LATEST, QIANYI_API_LATEST] {",
+                               "for url in MIRROR_LATEST_URLS {", count=2)
+              s = must_replace(s, '.unwrap_or("KuroCat-macos-universal.app.tar.gz")',
+                               f'.unwrap_or("{NAME}-macos-universal.app.tar.gz")')
+              s = must_replace(s, "/Applications/KuroCat.app", f"/Applications/{NAME}.app", count=1)
+              return s
+
+          edit("src-tauri/src/updater.rs", updater)
+          for f in ["src/main.ts", "src/menuMain.ts", "src-tauri/src/lib.rs"]:
+              edit(f, lambda s: must_replace(s, "https://github.com/qianyiai/KuroCat/releases/latest",
+                                             f"https://github.com/{OWNER}/{NAME}/releases/latest"))
+
+          # 5. Attribution required by the MIT License
+          edit("README.md", lambda s: (
+              f"# {NAME}\n\n{NAME} 是基于开源项目 [KuroCat](https://github.com/qianyiai/KuroCat)"
+              "（MIT 许可，© 2026 KuroCat Contributors）修改的版本，与 KuroCat 官方无关。"
+              "原项目的许可声明保留在 LICENSE 文件中。\n\n---\n\n" + s))
+
+          print("Nyako rebrand applied")
+          PYEOF
+          if grep -q '"productName": "Nyako"' src-tauri/tauri.conf.json; then
+            echo "Rebrand already applied; building current code."
+          else
+            python3 /tmp/nyako-rebrand.py
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Apply Nyako rebrand"
+            git push
+          fi
+          echo "BUILD_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable (Apple Silicon + Intel Universal)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build universal macOS app
+        run: npm run tauri -- build --target universal-apple-darwin --bundles app
+
+      - name: Sign and package DMG
+        run: |
+          VER="v$(node -p "require('./package.json').version")"
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          APP_PATH="src-tauri/target/universal-apple-darwin/release/bundle/macos/Nyako.app"
+          test -d "$APP_PATH"
+          scripts/macos-codesign.sh sign "$APP_PATH"
+          mkdir -p dmg_staging
+          cp -R "$APP_PATH" dmg_staging/
+          ln -s /Applications dmg_staging/Applications
+          hdiutil create -volname "Nyako" -srcfolder dmg_staging -ov -format UDZO "Nyako-${VER}-macos-universal.dmg"
+          tar -czf "Nyako-${VER}-macos-universal.app.tar.gz" -C "src-tauri/target/universal-apple-darwin/release/bundle/macos" "Nyako.app"
+          ls -lh Nyako-*
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nyako-macos
+          path: |
+            Nyako-*-macos-universal.dmg
+            Nyako-*-macos-universal.app.tar.gz
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.VER }}
+          target_commitish: ${{ env.BUILD_SHA }}
+          name: Nyako ${{ env.VER }}
+          make_latest: true
+          body: |
+            Nyako for macOS (Apple Silicon and Intel). Download the .dmg below.
+            Based on KuroCat (MIT License).
+          files: |
+            Nyako-*-macos-universal.dmg
+            Nyako-*-macos-universal.app.tar.gz
