@@ -1,3 +1,4 @@
+import { drawWatchPhoneScreen } from './watchPhoneScreen';
 import * as THREE from 'three';
 import {
   isNonCatBreedId,
@@ -1914,6 +1915,15 @@ export class KuroCatEngine3D {
   private knittingMaxSessionSec = KNITTING_MAX_SESSION_SECONDS;
   private knittingLastEmitMs = 0;
   private knitAmt = 0;
+  // Watch-together mode: desk swapped for a landscape phone held up by both paws
+  private watchPhoneActive = false;
+  private watchAmt = 0;
+  private watchPhone: THREE.Group | null = null;
+  private watchScreenCtx: CanvasRenderingContext2D | null = null;
+  private watchScreenTex: THREE.CanvasTexture | null = null;
+  private watchScreenDrawnAt = -1;
+  private readonly watchGripL = new THREE.Vector3();
+  private readonly watchGripR = new THREE.Vector3();
   private knitPhase = 0;
   private knitGlanceAmt = 0;
   private knitNextGlanceAt = 11.5;
@@ -4178,6 +4188,8 @@ export class KuroCatEngine3D {
       this.fxList.some((fx) => fx.kind !== 'z') ||
       (this.sleepAmt > 0.02 && this.sleepAmt < 0.98) ||
       (this.knitAmt > 0.01 && this.knitAmt < 0.96) ||
+      this.watchPhoneActive ||
+      this.watchAmt > 0.01 ||
       this.thinkAmt > 0.02 ||
       this.agentThinking ||
       this.elapsed < this.santaHatPopUntil ||
@@ -5340,6 +5352,50 @@ export class KuroCatEngine3D {
     }
   }
 
+  /** Watch-together mode: hide the desk and let the cat hold a landscape phone up with both paws. */
+  public setWatchPhoneActive(active: boolean): void {
+    const next = Boolean(active);
+    if (next === this.watchPhoneActive) return;
+    this.watchPhoneActive = next;
+    if (next) this.ensureWatchPhone();
+    this.wake();
+  }
+
+  private ensureWatchPhone(): THREE.Group {
+    if (this.watchPhone) return this.watchPhone;
+    const W = 0.80;
+    const H = 0.44;
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(W, H, 0.045),
+      new THREE.MeshBasicMaterial({ color: '#1d2230' }),
+    );
+    group.add(body);
+    const rim = new THREE.Mesh(
+      new THREE.BoxGeometry(W + 0.022, H + 0.022, 0.03),
+      new THREE.MeshBasicMaterial({ color: '#4a5368' }),
+    );
+    rim.position.z = -0.004;
+    group.add(rim);
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 168;
+    this.watchScreenCtx = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.watchScreenTex = tex;
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(W - 0.07, H - 0.07),
+      new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }),
+    );
+    screen.position.z = 0.0235;
+    group.add(screen);
+    group.visible = false;
+    this.scene.add(group);
+    this.watchPhone = group;
+    return group;
+  }
+
   public setGamepadActive(active: boolean): void {
     const next = Boolean(active);
     if (next !== this.desk.isGamepadActive()) {
@@ -6272,7 +6328,7 @@ export class KuroCatEngine3D {
     this.sPitch.kick(0.75 * impulseScale);
     this.activeCustomAdapter?.onKeyDown?.(keyWorld, paw.side, false);
     this.nameTag3d.onTypingImpulse(paw.side);
-    if (this.showKeyBubbles) {
+    if (this.showKeyBubbles && !this.watchPhoneActive) {
       this.spawnKeyPopup(k.spec.id, bubble, paw.side);
     }
   }
@@ -7652,7 +7708,7 @@ export class KuroCatEngine3D {
     this.desk.setKeyDown(keyId, true);
     this.sSquash.kick(0.24 * impulseScale);
     this.activeCustomAdapter?.onKeyDown?.(this.desk.keyTopWorld(keyId, this.tmpV2), 1, true);
-    if (this.showKeyBubbles) {
+    if (this.showKeyBubbles && !this.watchPhoneActive) {
       this.spawnKeyPopup(keyId, bubbleLabel, 1);
     }
     window.setTimeout(() => {
@@ -8267,7 +8323,7 @@ export class KuroCatEngine3D {
       }
       this.desk.deskGroup.position.set(0, deskHopY - peek * 1.65, 0);
     }
-    this.desk.deskGroup.visible = peek < 0.85;
+    this.desk.deskGroup.visible = peek < 0.85 && this.watchAmt < 0.35;
     this.catShadow.visible = !isNaiwaStanding && this.chromaKeyBg === null && peek < 0.35;
 
     // 4) Spine lean, hunch, squash & breathing on continuous one-piece body (+ scruff lift & pendulum!)
@@ -8284,6 +8340,37 @@ export class KuroCatEngine3D {
     const typingMotionAtten = (syntheticTyping ? 0.42 : 1.0) * this.getSmallStageAtten();
     const gamepadHolding =
       this.desk.isGamepadActive() && !this.asleep && !this.privacyMode && scruff < 0.12 && peek < 0.25;
+    // Watch-together: the phone pops up between the paws in place of the keyboard
+    const watchHolding =
+      this.watchPhoneActive && !this.asleep && !this.privacyMode && !this.treatActive && scruff < 0.12 && peek < 0.25;
+    this.watchAmt += ((watchHolding ? 1 : 0) - this.watchAmt) * approach(watchHolding ? 9 : 16, dt);
+    if (this.watchAmt < 0.003 && !watchHolding) this.watchAmt = 0;
+    if (this.watchPhone) {
+      const phone = this.watchPhone;
+      phone.visible = this.watchAmt > 0.02;
+      if (phone.visible) {
+        const lift = smoothstep(0, 1, this.watchAmt);
+        const bob = Math.sin(t * 1.7) * 0.012;
+        const standing = isNaiwaStanding ? 0.30 : 0;
+        const py = mix(0.24, 0.80, lift) + standing + bob + deskHopY;
+        const pz = this.homePos.z + 0.98 + (isNaiwaStanding ? 0.06 : 0);
+        phone.position.set(this.homePos.x, py, pz);
+        phone.rotation.set(-0.16, 0, Math.sin(t * 0.9) * 0.02);
+        phone.scale.setScalar(mix(0.35, 1, lift));
+        phone.updateMatrixWorld(true);
+        this.watchGripL.set(-0.43, -0.03, 0.03).applyMatrix4(phone.matrixWorld);
+        this.watchGripR.set(0.43, -0.03, 0.03).applyMatrix4(phone.matrixWorld);
+        if (this.watchScreenCtx && this.watchScreenTex && Math.abs(t - this.watchScreenDrawnAt) > 0.066) {
+          this.watchScreenDrawnAt = t;
+          const c = this.watchScreenCtx;
+          c.save();
+          c.translate(160, 84);
+          drawWatchPhoneScreen(c, 320, 168, t);
+          c.restore();
+          this.watchScreenTex.needsUpdate = true;
+        }
+      }
+    }
     const wantMouseLean =
       mousing && !peekWanted && scruff < 0.08 && !gamepadHolding && !this.asleep && !this.privacyMode ? 1 : 0;
     const mouseLean = clamp(this.sMouseLean.step(wantMouseLean, dt), 0, 1.15) * peekCalm * (1 - scruff);
@@ -9079,6 +9166,7 @@ export class KuroCatEngine3D {
     const privacyCover = smoothstep(0.05, 0.92, this.privacyClose) * peekCalm;
     const updatePaw = (paw: PawTrack3D, isLeft: boolean) => {
       const activeForPrivacy = this.privacyClose > 0.05 && peek < 0.25;
+      const activeForWatch = !activeForPrivacy && watchHolding;
       const activeForTreat =
         !activeForPrivacy &&
         scruff < 0.12 &&
@@ -9146,6 +9234,7 @@ export class KuroCatEngine3D {
         this.thinkAmt > 0.08;
 
       const wantTuck =
+        !activeForWatch &&
         !activeForPrivacy &&
         !activeForTreat &&
         !activeForMouse &&
@@ -9178,6 +9267,15 @@ export class KuroCatEngine3D {
         this.tmpV1.set(ex - paw.side * shyBob * 0.35, ey + shyBob, ez + shyBob * 0.25);
         this.tmpV1.applyMatrix4(this.headMount.matrixWorld);
         paw.pos.lerp(this.tmpV1, approach(20, dt));
+        paw.spring.x.copy(paw.pos);
+        paw.spring.v.set(0, 0, 0);
+        paw.last.copy(paw.pos);
+        return;
+      }
+
+      if (activeForWatch) {
+        // Both paws clasp the short ends of the raised landscape phone
+        paw.pos.lerp(isLeft ? this.watchGripL : this.watchGripR, approach(18, dt));
         paw.spring.x.copy(paw.pos);
         paw.spring.v.set(0, 0, 0);
         paw.last.copy(paw.pos);

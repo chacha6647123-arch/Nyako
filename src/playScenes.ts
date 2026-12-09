@@ -38,6 +38,8 @@ export interface PlayTarget {
   triggerStretchDemo?(): void;
   triggerKneadDemo?(): void;
   triggerBoopDemo?(): void;
+  /** Swap the desk for a landscape phone the cat holds up with both paws. */
+  setWatchPhoneActive?(active: boolean): void;
   onKeyDown(vk: number, repeat?: boolean, fromDirectClick?: boolean, synthetic?: boolean): void;
   onKeyUp(vk: number): void;
 }
@@ -55,8 +57,6 @@ export interface PlayHost {
   meow(kind: 'call' | 'chirp', delaySec?: number): void;
   sfx(kind: 'swat' | 'win' | 'notice' | 'shutter' | 'drops'): void;
   capturePhoto(): string | null;
-  /** Fill and outline colors of the current cat's paw, or null for characters without cat paws. */
-  getPawStyle(): { fill: string; line: string } | null;
   /** Attach DOM keyboard / pointer listeners (browser preview, where no global input hook exists). */
   domInputFallback: boolean;
 }
@@ -177,7 +177,6 @@ export class PlayScenesController {
 
   // Watching videos together
   private watching = false;
-  private watchEl: HTMLElement | null = null;
   private nextWatchReactAt = 0;
 
   // Mini-games
@@ -628,22 +627,8 @@ export class PlayScenesController {
       this.grassEl = null;
     }
 
-    const wantWatch = this.watching && !busy;
-    if (wantWatch && !this.watchEl) {
-      this.watchEl = this.buildWatchProp();
-      this.layer.appendChild(this.watchEl);
-    } else if (!wantWatch && this.watchEl) {
-      this.watchEl.remove();
-      this.watchEl = null;
-    }
-    if (this.watchEl) {
-      const a = this.getAnchors();
-      const { w } = this.stageSize();
-      const width = clamp(w * 0.3, 64, 240);
-      this.watchEl.style.width = `${width}px`;
-      this.watchEl.style.left = `${a.bodyCx}px`;
-      this.watchEl.style.top = `${a.bodyCy + width * 0.06}px`;
-    }
+    // The engine itself draws the phone, hides the keyboard and raises both paws
+    this.host.getTarget()?.setWatchPhoneActive?.(this.watching && !busy);
 
     const wantNight = this.settings.night && !busy && this.isNight();
     if (wantNight && !this.nightEl) {
@@ -1025,34 +1010,8 @@ export class PlayScenesController {
     this.syncPassiveProps();
   }
 
-  /** A landscape phone on a stand in front of the cat, with one paw propping it up from the side. */
-  private buildWatchProp(): HTMLElement {
-    const prop = el('div', 'play-watch');
-    const paw = this.host.getPawStyle();
-    prop.innerHTML =
-      '<svg class="play-watch-stand" viewBox="0 0 120 30" aria-hidden="true">' +
-      '<path d="M60 0 L44 24 H76 Z" fill="#8d96a8"/>' +
-      '<rect x="26" y="21" width="68" height="8" rx="4" fill="#c9cfdb"/>' +
-      '<rect x="34" y="16" width="52" height="7" rx="3.5" fill="#aeb6c5"/>' +
-      '</svg>' +
-      '<div class="play-watch-phone">' +
-      '<div class="play-watch-screen">' +
-      '<span class="play-watch-scene"></span>' +
-      '<span class="play-watch-bar"><span></span></span>' +
-      '</div>' +
-      '<span class="play-watch-cam"></span>' +
-      '</div>' +
-      (paw
-        ? '<svg class="play-watch-paw" viewBox="0 0 34 44" aria-hidden="true">' +
-          `<path d="M30 6 C14 2 3 10 3 22 C3 34 14 42 30 38 Z" fill="${paw.fill}" stroke="${paw.line}" stroke-width="1.6"/>` +
-          `<path d="M5 16 H15 M4 23 H16 M6 30 H15" stroke="${paw.line}" stroke-width="1.6" stroke-linecap="round" fill="none"/>` +
-          '</svg>'
-        : '');
-    return prop;
-  }
-
   private watchTick(now: number): void {
-    if (!this.watching || !this.watchEl || this.alertKind || this.snackEl || now < this.nextWatchReactAt) return;
+    if (!this.watching || this.host.isBusy() || this.alertKind || this.snackEl || now < this.nextWatchReactAt) return;
     this.nextWatchReactAt = now + (28 + Math.random() * 30) * 1000;
     const target = this.host.getTarget();
     const pick = 1 + Math.floor(Math.random() * 5);

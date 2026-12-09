@@ -1,3 +1,4 @@
+import { drawWatchPhoneScreen } from './watchPhoneScreen';
 import {
   KEYBOARD_LAYOUTS,
   getKeyboardLayout,
@@ -1988,6 +1989,60 @@ export class KuroCatEngine {
     this.wakeAction();
   }
 
+  /** Watch-together mode: the desk is swapped for a landscape phone the cat holds up with both paws. */
+  public setWatchPhoneActive(active: boolean): void {
+    const next = Boolean(active);
+    if (next === this.watchPhoneActive) return;
+    this.watchPhoneActive = next;
+    this.wakeAction();
+  }
+
+  private getWatchPhone2DAnchor(): { cx: number; cy: number; w: number; h: number } {
+    const bob = Math.sin(this.elapsed * 1.7) * 1.6;
+    return {
+      cx: this.catCenterX,
+      cy: this.kbCenterY - 76 + this.deskHopY * 0.45 + bob,
+      w: 112,
+      h: 62,
+    };
+  }
+
+  private drawWatchPhone2D(ctx: CanvasRenderingContext2D, peekP: number): void {
+    const a = this.getWatchPhone2DAnchor();
+    const t = this.elapsed;
+    ctx.save();
+    if (peekP > 0.01) {
+      ctx.globalAlpha = Math.max(0, 1 - peekP * 1.35);
+      ctx.translate(0, peekP * 54);
+    }
+    ctx.translate(a.cx, a.cy);
+    ctx.rotate(Math.sin(t * 0.9) * 0.018);
+    const w = a.w;
+    const h = a.h;
+    // Soft screen glow so the phone reads as "on"
+    if (!this.chromaKeyBg) {
+      ctx.fillStyle = 'rgba(120, 190, 255, 0.16)';
+      this.roundRect(ctx, -w / 2 - 6, -h / 2 - 6, w + 12, h + 12, 14);
+      ctx.fill();
+    }
+    // Body
+    ctx.fillStyle = '#1d2230';
+    this.roundRect(ctx, -w / 2, -h / 2, w, h, 9);
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#4a5368';
+    ctx.stroke();
+    // Screen
+    const sw = w - 9;
+    const sh = h - 9;
+    ctx.save();
+    this.roundRect(ctx, -sw / 2, -sh / 2, sw, sh, 6);
+    ctx.clip();
+    drawWatchPhoneScreen(ctx, sw, sh, t);
+    ctx.restore();
+    ctx.restore();
+  }
+
   public setGamepadActive(active: boolean): void {
     const next = Boolean(active);
     if (next !== this.gamepadActive) {
@@ -2170,6 +2225,7 @@ export class KuroCatEngine {
   private mouseVisible = true;
   private tabletActive = false;
   private gamepadActive = false;
+  private watchPhoneActive = false;
   private fishing2dHook: Fishing2DHook | null = null;
   private fishing2dPose: Fishing2DPose | null = null;
   private gpTarget: GamepadInputState = { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0 };
@@ -5577,6 +5633,16 @@ export class KuroCatEngine {
         }
       }
     } else if (
+      this.watchPhoneActive &&
+      !this.isAnimeSprite2DBreed() &&
+      !this.privacyMode &&
+      !this.asleep
+    ) {
+      // Both paws grip the short ends of the raised landscape phone
+      paw.mode = 'gamepad';
+      const a = this.getWatchPhone2DAnchor();
+      paw.target = { x: a.cx + sideSign * (a.w / 2 + 1), y: a.cy + 3 };
+    } else if (
       this.gamepadActive &&
       !this.isAnimeSprite2DBreed() &&
       !this.privacyMode &&
@@ -5877,7 +5943,9 @@ export class KuroCatEngine {
       ctx.restore();
 
       // Layer 2: Mini mouse & mechanical keyboard (slide & fade cleanly away in Edge Peek Mode)
-      if (peekP < 0.78) {
+      if (peekP < 0.78 && this.watchPhoneActive) {
+        this.drawWatchPhone2D(ctx, peekP);
+      } else if (peekP < 0.78) {
         ctx.save();
         if (peekP > 0.01) {
           ctx.globalAlpha = Math.max(0, 1 - peekP * 1.35);
@@ -6040,7 +6108,9 @@ export class KuroCatEngine {
 
       // Layer 2: KuroCat's real 2D mechanical keyboard, mouse/tablet or gamepad
       if (peekP < 0.78 && this.plazaSprite2d.shouldShowKeyboard()) {
-        if (this.gamepadActive) {
+        if (this.watchPhoneActive) {
+          this.drawWatchPhone2D(ctx, peekP);
+        } else if (this.gamepadActive) {
           this.drawGamepad2D(ctx, peekP);
         } else {
           ctx.save();
@@ -6077,7 +6147,7 @@ export class KuroCatEngine {
       }
 
       // Layer 4: Keycap bubbles & mouse click badges
-      if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && peekP < 0.4) {
+      if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && !this.watchPhoneActive && peekP < 0.4) {
         this.drawKeyBubbles(ctx);
         this.drawMouseBadges(ctx);
       }
@@ -6130,7 +6200,9 @@ export class KuroCatEngine {
       };
       this.fishing2dHook.drawBackground(fishingRc);
     } else if (peekP < 0.78) {
-      if (this.gamepadActive) {
+      if (this.watchPhoneActive) {
+        // Desk is put away; the raised phone is drawn in front of the body, just under the paws (Layer 4)
+      } else if (this.gamepadActive) {
         this.drawGamepad2D(ctx, peekP);
       } else {
         ctx.save();
@@ -6204,11 +6276,14 @@ export class KuroCatEngine {
         drawCollarNameTag();
       }
       // Layer 4: True-scale velvety cat paws (tapered idle legs / Plan A gamepad paws / edge-gripping peek paws / poking / grooming / hugging Churu treat / covering eyes in privacy mode!)
-      if (!fishingRc && !this.gamepadActive && this.tabletActive && peekP < 0.78) {
+      if (!fishingRc && !this.gamepadActive && !this.watchPhoneActive && this.tabletActive && peekP < 0.78) {
         this.drawTabletStylus(ctx, peekP);
       }
       if (!fishingRc && this.treatPopScale > 0.01 && peekP < 0.35) {
         this.drawTreatStick2D(ctx);
+      }
+      if (!fishingRc && this.watchPhoneActive && peekP < 0.78) {
+        this.drawWatchPhone2D(ctx, peekP);
       }
       this.drawPaw(ctx, this.leftPaw, breath);
       this.drawPaw(ctx, this.rightPaw, breath);
@@ -6250,7 +6325,7 @@ export class KuroCatEngine {
     }
 
     // Layer 5: Organic bouncing 3D keycap bubbles & crisp mouse click badges (hidden while peeking, fishing, or holding gamepad)
-    if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && !fishingRc && peekP < 0.4) {
+    if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && !this.watchPhoneActive && !fishingRc && peekP < 0.4) {
       this.drawKeyBubbles(ctx);
       this.drawMouseBadges(ctx);
     }

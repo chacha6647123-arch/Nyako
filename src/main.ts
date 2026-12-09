@@ -23,7 +23,6 @@ import {
   DEFAULT_BUILTIN_CATS,
   isNonCatBreedId,
   isPlazaAccessorySlotSupportedForBreed,
-  resolveCustomSkin,
   supportsAnyPlazaAccessories,
   type CatSkinConfig,
 } from './catSkins';
@@ -2403,14 +2402,6 @@ const playScenes = petStageEl
         } catch {
           return null;
         }
-      },
-      getPawStyle: () => {
-        // Imported open characters and the non-cat built-ins have no cat paw to draw
-        if (isActiveOpenCharacter() || isNonCatBreedId(settings.catBreed)) return null;
-        const cat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
-        if (!cat) return null;
-        const skin = resolveCustomSkin(cat);
-        return { fill: skin.pawColor, line: skin.pawOutlineColor ?? 'rgba(128, 128, 128, 0.85)' };
       },
       domInputFallback: !isTauriRuntime,
     })
