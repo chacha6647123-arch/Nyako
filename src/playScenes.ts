@@ -233,6 +233,8 @@ export class PlayScenesController {
   private chaseFishEl: HTMLElement | null = null;
   /** Which side of the cat the fish is flopping on (-1 left, 1 right). */
   private chaseSide = 1;
+  /** Where the fish really is, -1 left of the cat .. 1 right; it swings over the top when it doubles back. */
+  private chaseFishU = 1;
   private danceEndAt = 0;
   private nextDanceNoteAt = 0;
   /** Which routine is playing; every new dance moves on to the next one. */
@@ -1277,12 +1279,11 @@ export class PlayScenesController {
   /** The fish darts somewhere else on the screen, never just next door. */
   private pickChaseWaypoint(): void {
     const r = this.chaseRoam;
-    const minHop = 260 * r.scale;
+    const minHop = Math.max(260 * r.scale, 0.38 * Math.hypot(r.maxX - r.minX, r.maxY - r.minY));
     for (let i = 0; i < 8; i++) {
+      // Anywhere on the whole screen, corners and edges included
       this.chaseWayX = r.minX + Math.random() * Math.max(1, r.maxX - r.minX);
-      // The fish flops along the ground, so the chase runs across the screen and only drifts a little up or down
-      const band = 0.14 * Math.max(1, r.maxY - r.minY);
-      this.chaseWayY = Math.max(r.minY, Math.min(r.maxY, r.y + (Math.random() * 2 - 1) * band));
+      this.chaseWayY = r.minY + Math.random() * Math.max(1, r.maxY - r.minY);
       if (Math.hypot(this.chaseWayX - this.chaseX, this.chaseWayY - this.chaseY) >= minHop) break;
     }
   }
@@ -1336,19 +1337,20 @@ export class PlayScenesController {
       const dist = Math.hypot(dx, dy);
       if (dist < 70 * r.scale) this.pickChaseWaypoint();
       // The fish swims in bursts, so the chase speeds up and eases off
-      const speed = (380 + 150 * Math.sin(now / 430)) * r.scale;
-      const k = 1 - Math.exp(-3.2 * dt);
+      const speed = (560 + 200 * Math.sin(now / 380)) * r.scale;
+      const k = 1 - Math.exp(-4 * dt);
       this.chaseVX += ((dx / Math.max(1, dist)) * speed - this.chaseVX) * k;
       this.chaseVY += ((dy / Math.max(1, dist)) * speed - this.chaseVY) * k;
       this.chaseX = Math.max(r.minX, Math.min(r.maxX, this.chaseX + this.chaseVX * dt));
       this.chaseY = Math.max(r.minY, Math.min(r.maxY, this.chaseY + this.chaseVY * dt));
-      setChaseHeading(this.chaseVX / (400 * r.scale));
-      this.placeChaseFish(now);
+      this.placeChaseFish(now, dt);
+      // Always side-on to the fish, even when the dash is mostly up or down the screen
+      setChaseHeading(this.chaseFishU * Math.min(1, Math.hypot(this.chaseVX, this.chaseVY) / (220 * r.scale)));
     } else if (this.chasePhase === 'caught') {
       // A proud pause with the fish before heading back
       this.chaseVX *= Math.exp(-8 * dt);
       this.chaseVY *= Math.exp(-8 * dt);
-      setChaseHeading(this.chaseVX / (400 * r.scale));
+      setChaseHeading(this.chaseFishU * Math.min(1, Math.hypot(this.chaseVX, this.chaseVY) / (220 * r.scale)));
       if (now - this.chasePhaseAt > 1500) {
         this.chasePhase = 'home';
         this.host.getTarget()?.setGazeOverride?.(null);
@@ -1372,7 +1374,7 @@ export class PlayScenesController {
   }
 
   /** The fish flops along the ground just ahead of the cat's feet. */
-  private placeChaseFish(now: number): void {
+  private placeChaseFish(now: number, dt: number): void {
     const fish = this.chaseFishEl;
     if (!fish) return;
     const sp = Math.hypot(this.chaseVX, this.chaseVY);
@@ -1380,17 +1382,27 @@ export class PlayScenesController {
     // Hysteresis so the fish does not flicker from side to side while the cat turns round
     if (ux > 0.2) this.chaseSide = 1;
     else if (ux < -0.2) this.chaseSide = -1;
-    // Short flops: up off the floor and back down, tail flipping over each time it lands
-    const phase = now / 170;
+    // When the fish doubles back it leaps right over the cat's head to the other side
+    const du = this.chaseSide - this.chaseFishU;
+    this.chaseFishU += Math.sign(du) * Math.min(Math.abs(du), 3.4 * dt);
+    const u = this.chaseFishU;
+    const over = 1 - u * u;
+    // Short flops along the floor, tail flipping over each time it lands, and a taunting high jump now and then
+    const phase = now / 150;
     const hop = Math.abs(Math.sin(phase));
     const flip = Math.floor(phase / Math.PI) % 2 === 0 ? 1 : -1;
-    fish.style.left = `${50 + this.chaseSide * 33 + 2 * Math.sin(now / 310)}%`;
-    fish.style.top = `${80 - 9 * hop}%`;
+    const tease = Math.max(0, Math.sin(now / 370)) ** 6;
+    // It keeps darting ahead and dropping back, just out of reach
+    const reach = 31 + 6 * Math.sin(now / 260) + 3 * Math.sin(now / 97);
+    const left = 50 + u * reach;
+    const top = 80 - 9 * hop - 17 * tease - 60 * over;
+    fish.style.left = `${left.toFixed(2)}%`;
+    fish.style.top = `${top.toFixed(2)}%`;
     // The emoji faces left; flip it to face away from the cat
-    const tilt = flip * (0.18 + 0.5 * hop);
-    fish.style.transform = `translate(-50%, -50%) scaleX(${this.chaseSide < 0 ? 1 : -1}) rotate(${tilt.toFixed(3)}rad)`;
-    // Eyes locked on the fish, following each hop
-    this.host.getTarget()?.setGazeOverride?.(this.chaseSide * 0.95, 0.85 - 0.4 * hop);
+    const tilt = flip * (0.18 + 0.5 * hop) + 1.6 * tease * flip;
+    fish.style.transform = `translate(-50%, -50%) scaleX(${u < 0 ? 1 : -1}) rotate(${tilt.toFixed(3)}rad)`;
+    // Eyes glued to the fish itself: every hop, every dart, and all the way round when it leaps overhead
+    this.host.getTarget()?.setGazeOverride?.((left - 50) / 34, (top - 42) / 40);
   }
 
   /** Little music notes drifting up on either side of the dancing cat. */

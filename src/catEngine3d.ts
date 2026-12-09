@@ -8834,7 +8834,8 @@ export class KuroCatEngine3D {
     const tvLift = smoothstep(0, 1, this.tvAmt);
     const danceMix = smoothstep(0, 1, this.danceAmt);
     // Dance clock: two beats a second; each move lasts eight beats
-    if (this.danceAmt > 0) this.danceClock += dt;
+    // Running is a quick scamper, much faster than any dance beat
+    if (this.danceAmt > 0) this.danceClock += dt * (1 + 0.9 * clamp(this.danceStride / 0.3, 0, 1));
     else this.danceClock = 0;
     const danceBeat = this.danceClock * 2;
     const danceSeg = Math.floor(danceBeat / 8);
@@ -8846,7 +8847,8 @@ export class KuroCatEngine3D {
     this.danceStep = danceBodyNow.step;
     this.danceKnee = danceMix * danceBodyNow.knee;
     this.danceCrouch += (danceMix * danceBodyNow.crouch - this.danceCrouch) * approach(8, dt);
-    const danceBounce = danceMix * 0.085 * Math.abs(Math.sin(Math.PI * danceBeat));
+    // ...and bouncy: a springy hop with every footfall
+    const danceBounce = danceMix * (0.085 + 0.11 * clamp(this.danceStride / 0.3, 0, 1)) * Math.abs(Math.sin(Math.PI * danceBeat));
     this.danceSpin = danceMix * (Math.PI * 2 * danceBodyNow.spin + (danceBodyNow.turn ?? 0));
     this.danceStride = danceMix * (danceBodyNow.stride ?? 0);
     this.dancePitch += (danceMix * (danceBodyNow.pitch ?? 0) - this.dancePitch) * approach(8, dt);
