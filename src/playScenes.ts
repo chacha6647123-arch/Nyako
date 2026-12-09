@@ -67,6 +67,8 @@ export interface PlayHost {
   meow(kind: 'call' | 'chirp', delaySec?: number): void;
   sfx(kind: 'swat' | 'win' | 'notice' | 'shutter' | 'drops'): void;
   capturePhoto(): string | null;
+  /** Start the tune for a dance routine, or stop the music with null. */
+  danceMusic?(style: number | null): void;
   /** Attach DOM keyboard / pointer listeners (browser preview, where no global input hook exists). */
   domInputFallback: boolean;
 }
@@ -330,6 +332,7 @@ export class PlayScenesController {
       this.danceEndAt = performance.now() + DANCE_MS;
       this.burstDanceNotes(4);
       this.say(t(`play.dance_start_${this.danceStyle}`), 4000, true);
+      this.host.danceMusic?.(this.danceStyle);
       this.syncPassiveProps();
       return true;
     }
@@ -1077,12 +1080,14 @@ export class PlayScenesController {
     this.state.lastInteractAt = Date.now();
     this.host.meow('chirp');
     this.say(t(`play.dance_start_${this.danceStyle}`), 4000, true);
+    this.host.danceMusic?.(this.danceStyle);
     this.syncPassiveProps();
   }
 
   private stopDance(finished: boolean): void {
     if (!this.dancing) return;
     this.dancing = false;
+    this.host.danceMusic?.(null);
     this.syncPassiveProps();
     if (finished) {
       this.host.sfx('win');
@@ -1100,7 +1105,11 @@ export class PlayScenesController {
       this.stopDance(true);
       return;
     }
-    if (this.host.isBusy()) return;
+    if (this.host.isBusy()) {
+      // Another mode took over the cat: the dance is over
+      this.stopDance(false);
+      return;
+    }
     if (now >= this.nextDanceNoteAt) {
       this.nextDanceNoteAt = now + 520;
       this.burstDanceNotes(1);

@@ -11,6 +11,7 @@ import {
   type TailKeyMode,
 } from './tailKeyTypes';
 import type { KuroCatEngine, PeekEdge } from './catEngine';
+import { DanceMusic } from './danceMusic';
 import { catAudio } from './audio';
 import {
   AgentCompanionController,
@@ -223,6 +224,8 @@ interface UpdateProgressEvent {
   info: UpdateInfo | null;
 }
 
+const danceMusic = new DanceMusic(() => catAudio.getMusicOutput());
+if (import.meta.env.DEV) (window as unknown as { __danceMusic?: DanceMusic }).__danceMusic = danceMusic;
 const DISMISSED_UPDATE_STORAGE_KEY = 'kurocat_dismissed_update_version';
 
 function loadDismissedVersion(): string | null {
@@ -2395,6 +2398,10 @@ const playScenes = petStageEl
         else if (kind === 'shutter') catAudio.playShutter();
         else if (kind === 'drops') catAudio.playWaterDrops();
         else catAudio.playAgentNotice('waiting');
+      },
+      danceMusic: (style) => {
+        if (style === null) danceMusic.stop();
+        else danceMusic.start(style);
       },
       capturePhoto: () => {
         try {

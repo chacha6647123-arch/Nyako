@@ -134,6 +134,17 @@ class CatAudio {
     return this.outputGain;
   }
 
+  /** Context and master output for generated music (dance tunes); null while sound is off or muted. */
+  public getMusicOutput(): { ctx: AudioContext; out: AudioNode } | null {
+    const ctx = this.getReadyContext();
+    if (!ctx) return null;
+    try {
+      return { ctx, out: this.getMasterOutput(ctx) };
+    } catch {
+      return null;
+    }
+  }
+
   public getExternalSfxVolume(): number {
     if (!this.enabled || this.isEffectivelyMuted()) return 0;
     return this.masterVolume;
