@@ -43,7 +43,9 @@ import { PlazaSprite2DRenderer } from './plazaSprite2dRenderer';
 import type { Sprite2DPeripheralTheme, Sprite2DSpec } from './wardrobeTypes';
 
 export const LOGICAL_W = 420;
-export const LOGICAL_H = 440;
+export const LOGICAL_H = 440;
+/** How far the hind legs extend below the seated body when the cat stands to lift the TV. */
+const WATCH_STAND_DROP = 46;
 export type CatBreed = 'black' | 'ragdoll' | 'dafeiyu';
 
 export interface Fishing2DPose {
@@ -2047,8 +2049,27 @@ export class KuroCatEngine {
     ctx.translate(0, -h / 2 - 1);
     this.roundRect(ctx, -sw / 2, -sh / 2, sw, sh, 3);
     ctx.clip();
-    drawWatchTvScreen(ctx, sw, sh, t);
+    drawWatchTvScreen(ctx, sw, sh);
     ctx.restore();
+    // Comic "ta-da!" dashes flanking the cat
+    const pulse = 0.82 + 0.18 * Math.sin(t * 6.5);
+    ctx.fillStyle = '#ffd53d';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = 2.4;
+    for (const side of [-1, 1]) {
+      for (const [x, y, rot, len] of [
+        [126, 108, 0.62, 28],
+        [136, 138, 0.22, 26],
+      ]) {
+        ctx.save();
+        ctx.translate(side * x, y);
+        ctx.rotate(-side * rot);
+        this.roundRect(ctx, (-len * pulse) / 2, -4.5, len * pulse, 9, 3);
+        ctx.stroke();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
     ctx.restore();
   }
 
@@ -5869,7 +5890,7 @@ export class KuroCatEngine {
     if (this.watchAmt > 0.004) {
       const wa = this.watchAmt * this.watchAmt * (3 - 2 * this.watchAmt);
       const k = 1 - 0.19 * wa;
-      const footY = this.catBaseY + 12;
+      const footY = this.catBaseY + 12 + WATCH_STAND_DROP * wa;
       ctx.translate(this.catCenterX, footY + (this.logicalH - 16 - footY) * wa);
       ctx.scale(k, k);
       ctx.translate(-this.catCenterX, -footY);
@@ -6260,6 +6281,24 @@ export class KuroCatEngine {
       ctx.save();
       if (peekP > 0.02 && !fishingRc) ctx.globalAlpha = Math.max(0, 1 - peekP * 1.9);
       this.drawTail(ctx);
+      if (this.watchAmt > 0.02 && !fishingRc && peekP < 0.3) {
+        // Standing up to lift the TV: two splayed hind legs reach down from under the body
+        const wa = this.watchAmt * this.watchAmt * (3 - 2 * this.watchAmt);
+        const hip = this.spinePoint(1.0, 0);
+        for (const side of ['left', 'right'] as const) {
+          const sg = side === 'left' ? -1 : 1;
+          this.drawPlumpCatArm(
+            ctx,
+            side,
+            hip.x + sg * 24,
+            hip.y - 14,
+            hip.x + sg * (24 + 30 * wa),
+            hip.y + 6 + WATCH_STAND_DROP * wa,
+            0.3,
+            false,
+          );
+        }
+      }
       ctx.restore();
     }
 

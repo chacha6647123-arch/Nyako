@@ -1919,9 +1919,9 @@ export class KuroCatEngine3D {
   private watchTvActive = false;
   private watchAmt = 0;
   private watchTv: THREE.Group | null = null;
-  private watchScreenCtx: CanvasRenderingContext2D | null = null;
-  private watchScreenTex: THREE.CanvasTexture | null = null;
-  private watchScreenDrawnAt = -1;
+  private watchSparks: THREE.Mesh[] = [];
+  private watchLegs: Array<{ s: -1 | 1; limb: SimpleLimb3D; hip: THREE.Vector3; foot: THREE.Vector3 }> = [];
+  private watchStand = 0;
   private readonly watchGripL = new THREE.Vector3();
   private readonly watchGripR = new THREE.Vector3();
   private knitPhase = 0;
@@ -5378,10 +5378,13 @@ export class KuroCatEngine3D {
     const canvas = document.createElement('canvas');
     canvas.width = 384;
     canvas.height = 216;
-    this.watchScreenCtx = canvas.getContext('2d');
+    const sctx = canvas.getContext('2d');
+    if (sctx) {
+      sctx.translate(192, 108);
+      drawWatchTvScreen(sctx, 384, 216);
+    }
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    this.watchScreenTex = tex;
     const screen = new THREE.Mesh(
       new THREE.PlaneGeometry(W - 0.15, H - 0.15),
       new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }),
@@ -5400,9 +5403,38 @@ export class KuroCatEngine3D {
       neck.position.set(side * 0.70, -0.03, 0);
       group.add(neck);
     }
+    // Comic "ta-da!" dashes flanking the cat
+    const sparkMat = new THREE.MeshBasicMaterial({ color: '#ffd53d', toneMapped: false });
+    for (const side of [-1, 1]) {
+      for (const [x, y, rot, len] of [
+        [1.26, -0.86, 0.62, 0.26],
+        [1.36, -1.14, 0.22, 0.24],
+      ]) {
+        const spark = new THREE.Mesh(new THREE.BoxGeometry(len, 0.085, 0.02), sparkMat);
+        spark.position.set(side * x, y, 0.1);
+        spark.rotation.z = side * rot;
+        group.add(spark);
+        this.watchSparks.push(spark);
+      }
+    }
     group.visible = false;
     this.scene.add(group);
     this.watchTv = group;
+    // Two hind legs that only exist while the cat stands up to lift the TV
+    for (const s of [-1, 1] as const) {
+      const limb = createCleanLimb(this.scene, {
+        segments: 12,
+        radial: 12,
+        fill: this.furSystem.createMaterial('ARM', s),
+        capGeoStart: this.capGeoStart,
+        capGeoEnd: this.capGeoEnd,
+        order: 2,
+        capStart: false,
+        capEnd: false,
+      });
+      limb.fill.mesh.visible = false;
+      this.watchLegs.push({ s, limb, hip: new THREE.Vector3(), foot: new THREE.Vector3() });
+    }
     return group;
   }
 
@@ -7829,9 +7861,9 @@ export class KuroCatEngine3D {
       const aspectFitDist = reqHalfW / (tanHalfFov * Math.max(0.55, this.camera.aspect));
       // Watch-together: pull back and tilt up so the TV lifted overhead fits where the desk used to be
       const watchFrame = smoothstep(0, 1, this.watchAmt);
-      const dist = (Math.max(baseDist, aspectFitDist) / Math.max(0.25, this.renderScale)) * (1 + 0.20 * watchFrame);
+      const dist = (Math.max(baseDist, aspectFitDist) / Math.max(0.25, this.renderScale)) * (1 + 0.32 * watchFrame);
       const lookAt = this.tmpV1.copy(this.camAnchor);
-      lookAt.y += 0.74 * watchFrame;
+      lookAt.y += 0.98 * watchFrame;
       this.camera.position.set(
         lookAt.x + Math.sin(effAz) * Math.cos(el) * dist,
         lookAt.y + Math.sin(el) * dist,
@@ -8359,28 +8391,23 @@ export class KuroCatEngine3D {
       this.watchTvActive && !this.asleep && !this.privacyMode && !this.treatActive && scruff < 0.12 && peek < 0.25;
     this.watchAmt += ((watchHolding ? 1 : 0) - this.watchAmt) * approach(watchHolding ? 9 : 16, dt);
     if (this.watchAmt < 0.003 && !watchHolding) this.watchAmt = 0;
+    const watchLift = smoothstep(0, 1, this.watchAmt);
+    // Stand up on splayed hind legs while lifting
+    this.watchStand = 0.46 * watchLift;
     if (this.watchTv) {
       const tv = this.watchTv;
       tv.visible = this.watchAmt > 0.02;
       if (tv.visible) {
-        const lift = smoothstep(0, 1, this.watchAmt);
         const bob = Math.sin(t * 1.7) * 0.014;
-        const standing = isNaiwaStanding ? 0.30 : 0;
-        tv.position.set(this.homePos.x, mix(0.9, 2.12, lift) + standing + bob, this.homePos.z + 0.30);
+        const standing = isNaiwaStanding ? 0.30 : this.watchStand;
+        tv.position.set(this.homePos.x, mix(0.9, 2.12, watchLift) + standing + bob, this.homePos.z + 0.30);
         tv.rotation.set(0.10, 0, Math.sin(t * 0.9) * 0.018);
-        tv.scale.setScalar(mix(0.2, 1, lift));
+        tv.scale.setScalar(mix(0.2, 1, watchLift));
         tv.updateMatrixWorld(true);
         this.watchGripL.set(-0.74, -0.16, 0.06).applyMatrix4(tv.matrixWorld);
         this.watchGripR.set(0.74, -0.16, 0.06).applyMatrix4(tv.matrixWorld);
-        if (this.watchScreenCtx && this.watchScreenTex && Math.abs(t - this.watchScreenDrawnAt) > 0.066) {
-          this.watchScreenDrawnAt = t;
-          const c = this.watchScreenCtx;
-          c.save();
-          c.translate(192, 108);
-          drawWatchTvScreen(c, 384, 216, t);
-          c.restore();
-          this.watchScreenTex.needsUpdate = true;
-        }
+        const pulse = 0.82 + 0.18 * Math.sin(t * 6.5);
+        for (const spark of this.watchSparks) spark.scale.set(pulse, 1, 1);
       }
     }
     const wantMouseLean =
@@ -8463,7 +8490,8 @@ export class KuroCatEngine3D {
     const mouseScootX = -0.11 * mouseLean;
     const baseRotZ = clamp(scruffRotZ + mouseTiltZ, -0.38, 0.38);
     const baseRootX = this.homePos.x + Math.sin(scruffRotZ) * 1.32 + mouseScootX;
-    const baseRootY = this.homePos.y + scruff * 0.08 + (1 - Math.cos(scruffRotZ)) * 0.55;
+    const baseRootY =
+      this.homePos.y + scruff * 0.08 + (1 - Math.cos(scruffRotZ)) * 0.55 + (isNaiwaStanding ? 0 : this.watchStand);
     const baseRootZ = this.homePos.z;
 
     const peekEdgeSign = this.peekVisualEdge === 'left' ? -1 : 1;
@@ -8505,6 +8533,30 @@ export class KuroCatEngine3D {
       );
       hp.mesh.rotation.x = scruff * 0.45;
       hp.mesh.rotation.z = scruff * scruffSwingClamped * 0.14 - mouseTiltZ * (1 - scruff);
+      if (this.watchStand > 0.001) {
+        // Feet stay planted on the floor, spread wide, while the body rises
+        hp.mesh.position.x += hp.baseX * 0.42 * watchLift;
+        hp.mesh.position.y -= this.watchStand / Math.max(0.01, this.catRoot.scale.y);
+      }
+    }
+    if (this.watchLegs.length) {
+      const showLegs = this.watchStand > 0.02 && peek < 0.3 && !isNaiwaStanding;
+      this.catRoot.updateMatrixWorld(true);
+      for (const leg of this.watchLegs) {
+        leg.limb.fill.mesh.visible = showLegs;
+        if (!showLegs) continue;
+        const hp = this.hindPaws[leg.s < 0 ? 0 : 1];
+        hp.mesh.getWorldPosition(leg.foot);
+        this.tmpPawLocal.set(leg.s * 0.30, 0.34, 0.20);
+        this.attachLocal(this.tmpPawLocal, leg.hip);
+        leg.limb.update(
+          (u, out) => {
+            out.lerpVectors(leg.hip, leg.foot, u);
+            out.x += leg.s * 0.05 * Math.sin(u * Math.PI);
+          },
+          (u) => mix(0.215, 0.135, u),
+        );
+      }
     }
 
     // 5) Head pose & silky eye tracking (eye-centered radial vector in 'window' mode so tiny
