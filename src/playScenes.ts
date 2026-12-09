@@ -30,8 +30,8 @@ import {
 
 /** One dance: every routine loops its eight-beat (four-second) moves. */
 const DANCE_MS = 24_000;
-/** Idle strolls: how long the user must have been away from the keyboard and mouse first. */
-const STROLL_IDLE_MS = 12_000;
+/** Idle strolls: how long since the last key press before the cat may wander off (moving the mouse is fine). */
+const STROLL_IDLE_MS = 6_000;
 
 /** Where the pet window is and how far it may roam, in physical screen pixels. */
 export interface WindowRoam {
@@ -231,7 +231,7 @@ export class PlayScenesController {
   private strollLastAt = 0;
   /** Which way the cat faces, eased so it turns round instead of flipping: -1 left .. 1 right. */
   private strollFace = 0;
-  private nextStrollAt = performance.now() + 30_000 + Math.random() * 40_000;
+  private nextStrollAt = performance.now() + 10_000 + Math.random() * 8_000;
   private danceEndAt = 0;
   private nextDanceNoteAt = 0;
   /** Which routine is playing; every new dance moves on to the next one. */
@@ -308,6 +308,7 @@ export class PlayScenesController {
     }
     if (isModifierVk(vk)) return;
     // Typing again: no more wandering off
+    this.lastKeyAt = performance.now();
     this.endStroll();
     if (this.settings.combo && !this.watching && !this.dancing && !this.host.isBusy()) this.comboKey();
     if (this.settings.grass && !this.host.isBusy()) this.grassKey();
@@ -1225,7 +1226,7 @@ export class PlayScenesController {
   // ---------------------------------------------------------------- 16. idle stroll
 
   /** With nothing going on and the user away from the keyboard, the cat goes for a wander now and then. */
-  private strollTick(now: number, idleMs: number): void {
+  private strollTick(now: number, _idleMs: number): void {
     if (this.strolling) {
       if (!this.settings.stroll) this.endStroll();
       return;
@@ -1233,9 +1234,9 @@ export class PlayScenesController {
     if (!this.settings.stroll || !this.host.windowMover) return;
     const free =
       !this.host.isBusy() && !this.game && !this.watching && !this.dancing && !this.alertKind && !this.snackEl && !this.giftEl;
-    if (!free || idleMs < STROLL_IDLE_MS) {
+    if (!free || now - this.lastKeyAt < STROLL_IDLE_MS) {
       // Not now: try again a little after things calm down
-      this.nextStrollAt = Math.max(this.nextStrollAt, now + 8000);
+      this.nextStrollAt = Math.max(this.nextStrollAt, now + 4000);
       return;
     }
     if (now >= this.nextStrollAt) this.startStroll();
@@ -1257,7 +1258,12 @@ export class PlayScenesController {
     this.pickStrollWaypoint();
     this.syncPassiveProps();
     void this.host.windowMover?.begin().then((roam) => {
-      if (!roam || !this.strolling) return;
+      if (!this.strolling) return;
+      if (!roam) {
+        // The window cannot be moved: no walking on the spot
+        if (this.host.windowMover) this.endStroll();
+        return;
+      }
       this.strollRoam = roam;
       this.strollX = roam.x;
       this.strollY = roam.y;
@@ -1292,7 +1298,7 @@ export class PlayScenesController {
     cancelAnimationFrame(this.strollRaf);
     setChaseHeading(0);
     this.host.getTarget()?.setGazeOverride?.(null);
-    this.nextStrollAt = performance.now() + 45_000 + Math.random() * 90_000;
+    this.nextStrollAt = performance.now() + 20_000 + Math.random() * 30_000;
     this.syncPassiveProps();
   }
 
