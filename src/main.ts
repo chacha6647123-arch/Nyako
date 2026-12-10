@@ -1,9 +1,10 @@
 import './pet.css';
+import { PlayScenesController } from './playScenes';
 import type { PadPoint } from './trackpad';
 import { syncDeskOptions } from './deskOptions';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { currentMonitor, getCurrentWindow, PhysicalPosition } from '@tauri-apps/api/window';
 import {
   DEFAULT_TAIL_KEY_IDS,
   type KeyboardOrientation,
@@ -221,6 +222,7 @@ interface UpdateProgressEvent {
   message: string;
   info: UpdateInfo | null;
 }
+
 
 const DISMISSED_UPDATE_STORAGE_KEY = 'kurocat_dismissed_update_version';
 
@@ -1235,12 +1237,14 @@ function cleanupTreatModeDesktop(stopEngines: boolean): void {
 function handleTreatEngineUpdate(source: '2d' | '3d', st: TreatStatusSnapshot): void {
   if (source === '2d' && st.fedCount > lastTreatFedCount2d) {
     lastTreatFedCount2d = st.fedCount;
+    playScenes?.onCareEvent(2);
     if (!st.autoDemo) {
       void invoke('record_treat_fed', { flavor: st.flavor }).catch(() => {});
       onDesktopTreatFinished(st.flavor);
     }
   } else if (source === '3d' && st.fedCount > lastTreatFedCount3d) {
     lastTreatFedCount3d = st.fedCount;
+    playScenes?.onCareEvent(2);
     if (!st.autoDemo) {
       void invoke('record_treat_fed', { flavor: st.flavor }).catch(() => {});
       onDesktopTreatFinished(st.flavor);
@@ -2364,6 +2368,96 @@ const agentCompanion = new AgentCompanionController({
   onLayoutChange: () => scheduleAgentBubbleLayout(),
 });
 
+// Fun interaction scenes (typing combo, reminders, mini-games, affinity...) layered over the pet stage.
+const playScenes = petStageEl
+  ? new PlayScenesController({
+      stageEl: petStageEl,
+      getTarget: () => (active3d && engine3d ? engine3d : engine),
+      is3D: () => Boolean(active3d && engine3d),
+      getCanvas: () => (active3d && engine3d ? canvas3d : canvas),
+      hitZone: (x, y) =>
+        active3d && engine3d
+          ? engine3d.hitTestCatZoneAtClientPoint(x, y)
+          : engine?.hitTestCatZoneAtClientPoint(x, y) ?? null,
+      say: (text, ttlMs) =>
+        // An opaque session id plus the generic 'AI' source renders the bubble without a session label
+        agentCompanion.handleEvent({ kind: 'bubble', session: 'task-0000cafe', source: 'AI', text, ttlMs }),
+      isBusy: () =>
+        privacyActive ||
+        gameActive ||
+        displaySleeping ||
+        tailPickerOpen ||
+        treatModeActive ||
+        Boolean(fishingSnapshot.active || fishingController?.isActive()),
+      windowMover:
+        '__TAURI_INTERNALS__' in window
+          ? {
+              begin: async () => {
+                try {
+                  const win = getCurrentWindow();
+                  const [pos, size, mon] = await Promise.all([win.outerPosition(), win.outerSize(), currentMonitor()]);
+                  if (!mon) return null;
+                  // The cat sits well inside its window, so let the window overhang the screen edges a little
+                  const padX = Math.round(size.width * 0.18);
+                  const padY = Math.round(size.height * 0.12);
+                  return {
+                    x: pos.x,
+                    y: pos.y,
+                    minX: mon.position.x - padX,
+                    minY: mon.position.y,
+                    maxX: mon.position.x + mon.size.width - size.width + padX,
+                    maxY: mon.position.y + mon.size.height - size.height + padY,
+                    scale: mon.scaleFactor,
+                  };
+                } catch {
+                  return null;
+                }
+              },
+              moveTo: (x, y) => {
+                void getCurrentWindow()
+                  .setPosition(new PhysicalPosition(x, y))
+                  .catch(() => {});
+              },
+            }
+          : undefined,
+      canAlert: () =>
+        !(
+          gameActive ||
+          displaySleeping ||
+          tailPickerOpen ||
+          treatModeActive ||
+          Boolean(fishingSnapshot.active || fishingController?.isActive())
+        ),
+      meow: (kind, delaySec) => catAudio.playMeow(kind, delaySec),
+      sfx: (kind) => {
+        if (kind === 'swat') catAudio.playTreatSwat();
+        else if (kind === 'win') catAudio.playTreatFinish();
+        else if (kind === 'shutter') catAudio.playShutter();
+        else if (kind === 'drops') catAudio.playWaterDrops();
+        else catAudio.playAgentNotice('waiting');
+      },
+      capturePhoto: () => {
+        try {
+          return active3d && engine3d ? engine3d.capturePngDataUrl() : canvas.toDataURL('image/png');
+        } catch {
+          return null;
+        }
+      },
+      domInputFallback: !isTauriRuntime,
+    })
+  : null;
+if (import.meta.env.DEV) {
+  (window as unknown as { __playScenes?: PlayScenesController | null }).__playScenes = playScenes;
+  // Preview-only hook: reach the live engine (e.g. to show a name tag without the settings backend)
+  (window as unknown as { __engine?: () => unknown }).__engine = () => engine3d ?? engine;
+  // Preview-only hook: wear accessories without the Tauri backend that normally broadcasts them
+  (window as unknown as { __setLoadout?: (acc: WardrobeState['activeAccessories']) => void }).__setLoadout = (acc) => {
+    wardrobeState = { ...wardrobeState, activeAccessories: acc };
+    if (active3d && engine3d) syncEngine3DState();
+    else if (engine) syncEngine2DState();
+  };
+}
+
 window.addEventListener('resize', () => {
   // Gate canvas resize & bubble layout while native headroom frame change is in-flight;
   // `.then()` / `.catch()` releases stage locks and resizes engines once CSS insets match (#232).
@@ -2964,6 +3058,8 @@ function activateRenderEngine(): void {
         }
         engine3d = created;
         wardrobeAcc3d = new accMod.AccessoryStage3D(created);
+        wardrobeAcc3d.onDrapedNeckChange = (draped) => created.setOutfitCollarHidden(draped);
+        wardrobeAcc3d.onEarCoveringHatChange = (covering) => created.setEarsTucked(covering);
         wardrobeParts3d = new parts3dMod.CustomParts3DStage(created);
         engine3d.setDisplaySleeping(displaySleeping);
         lastTreatFedCount3d = 0;
@@ -4263,7 +4359,14 @@ async function bootstrap(): Promise<void> {
     if (import.meta.env.DEV && !('__TAURI_INTERNALS__' in window)) {
       const q = new URLSearchParams(window.location.search);
       const qCat = q.get('cat')?.trim();
-      if (qCat) settings.catBreed = qCat;
+      if (qCat) {
+        settings.catBreed = qCat;
+        if (!catList.some((c) => c.id === qCat)) {
+          // Preview-only: the desktop backend normally supplies the other built-in cats
+          const extra = (await import('./builtinCats')).BUILTIN_WEB_CATS.find((c) => c.id === qCat);
+          if (extra) catList = [...catList, extra];
+        }
+      }
       settings.renderMode = q.get('mode') === '2d' ? '2d' : '3d';
       await setActiveLocaleAsync(settings.language, resolvedBackendLocale);
       onLocaleLoaded(() => {
@@ -4842,6 +4945,7 @@ async function bootstrap(): Promise<void> {
     const now = performance.now();
     if (now - lastCatTapAt < 140) return;
     lastCatTapAt = now;
+    if (playScenes?.onCatTap()) return;
     const hitTag =
       active3d && engine3d
         ? engine3d.hitTestNameTagAtClientPoint(clientX, clientY)
@@ -4908,6 +5012,7 @@ async function bootstrap(): Promise<void> {
           break;
         }
         agentCompanion.notifyRealUserInput();
+        playScenes?.onKeyDown(p.vk, Boolean(p.repeat));
         if (treatModeActive && p.vk === 27) {
           cleanupTreatModeDesktop(true);
           break;
@@ -4957,6 +5062,7 @@ async function bootstrap(): Promise<void> {
         if (moveNow - lastAgentMouseInputAt >= 180) {
           lastAgentMouseInputAt = moveNow;
           agentCompanion.notifyRealUserInput();
+          playScenes?.onUserActivity();
         }
         if (canvas.classList.contains('pet-dragging') || canvas3d.classList.contains('pet-dragging')) {
           const hasPx = Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -4990,6 +5096,7 @@ async function bootstrap(): Promise<void> {
           break;
         }
         agentCompanion.notifyRealUserInput();
+        playScenes?.onUserActivity();
         if (
           p.button === 'left' &&
           hitTestClickableKey(lastPointerClientX, lastPointerClientY, altOverride) !== null
@@ -5335,6 +5442,13 @@ async function bootstrap(): Promise<void> {
     const altChanged = nextAltOverride !== prevAltOverride;
     altOverride = nextAltOverride;
     setHoverFadeState(nextHoverFade, nextAltOverride);
+
+    if (playScenes) {
+      const playRect = (active3d && engine3d ? canvas3d : canvas).getBoundingClientRect();
+      if (playRect.width >= 4 && playRect.height >= 4) {
+        playScenes.onCursor(playRect.left + c.relX * playRect.width, playRect.top + c.relY * playRect.height);
+      }
+    }
 
     let handledInside = false;
     if (c.insideWindow && !nextHoverFade) {

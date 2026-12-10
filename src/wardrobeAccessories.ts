@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { KuroCatEngine3D } from './catEngine3d';
+import { renderNyakoAccessorySvg } from './wardrobeThumbSvgs';
 import type { KuroCatEngine } from './catEngine';
 import type { Character3DAccessoryFit, Character3DAdapter } from './customCharacterTypes';
 import {
@@ -228,6 +229,85 @@ export const ACCESSORY_CATALOG: AccessoryCatalogItem[] = [
     adopts: 3260,
     emoji: '🎀',
   },
+  // --- Nyako additions: extra accessories + seasonal outfits (worn on the neck slot) ---
+  {
+    id: 'big-bow',
+    slot: 'headTop',
+    name: '软萌大蝴蝶结',
+    author: 'Nyako',
+    description: '歪歪戴在耳朵边的丝绒大蝴蝶结。',
+    defaultColor: '#ff7fa8',
+    defaultAccent: '#ffd1e0',
+    recolorable: true,
+    tags: ['发饰', '可爱'],
+    adopts: 0,
+    emoji: '🎀',
+  },
+  {
+    id: 'antlers',
+    slot: 'headTop',
+    name: '圣诞驯鹿角',
+    author: 'Nyako',
+    description: '毛绒驯鹿角发箍，挂着小红果。',
+    defaultColor: '#a9713f',
+    defaultAccent: '#e0453a',
+    recolorable: true,
+    tags: ['发箍', '圣诞'],
+    adopts: 0,
+    emoji: '🦌',
+  },
+  {
+    id: 'fortune-cap',
+    slot: 'headTop',
+    name: '新年招财小帽',
+    author: 'Nyako',
+    description: '红底金边的圆圆小帽，顶上一颗金珠。',
+    defaultColor: '#d6322f',
+    defaultAccent: '#f5c842',
+    recolorable: true,
+    tags: ['帽子', '新年'],
+    adopts: 0,
+    emoji: '🧧',
+  },
+  {
+    id: 'knit-scarf',
+    slot: 'neck',
+    name: '暖暖毛线围巾',
+    author: 'Nyako',
+    description: '绕脖一圈的条纹毛线围巾，前面垂下一截。',
+    defaultColor: '#e8604c',
+    defaultAccent: '#fff3d6',
+    recolorable: true,
+    tags: ['围巾', '冬天'],
+    adopts: 0,
+    emoji: '🧣',
+  },
+  {
+    id: 'xmas-outfit',
+    slot: 'neck',
+    name: '圣诞小斗篷',
+    author: 'Nyako',
+    description: '红色圣诞斗篷，白色毛边配两颗毛球和冬青胸针。',
+    defaultColor: '#d6322f',
+    defaultAccent: '#ffffff',
+    recolorable: true,
+    tags: ['衣服', '圣诞'],
+    adopts: 0,
+    emoji: '🎄',
+  },
+  {
+    id: 'newyear-outfit',
+    slot: 'neck',
+    name: '新年唐装小褂',
+    author: 'Nyako',
+    description: '大红唐装小褂，金色滚边、盘扣和福字。',
+    defaultColor: '#cf2b2b',
+    defaultAccent: '#f5c842',
+    recolorable: true,
+    tags: ['衣服', '新年'],
+    adopts: 0,
+    emoji: '🧨',
+  },
 ];
 
 export function getAccessoryMeta(id: string | null | undefined): AccessoryCatalogItem | null {
@@ -343,7 +423,73 @@ function buildHeadTopMeshGroup(
   let animKind: 'halo' | 'sprout' | undefined;
   let baseY: number | undefined;
 
-  if (id === 'witch-hat') {
+  if (id === 'big-bow') {
+    g.position.set(-0.30, 0.37, 0.10);
+    g.rotation.set(0.05, 0, 0.34);
+    for (const s of [-1, 1] as const) {
+      const wing = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 14), mainMat);
+      wing.scale.set(1.0, 0.74, 0.46);
+      wing.position.set(s * 0.165, 0.02, 0);
+      wing.rotation.z = s * -0.22;
+      g.add(wing);
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.2, 12), mainMat);
+      tail.scale.set(1, 1, 0.45);
+      tail.position.set(s * 0.085, -0.13, -0.01);
+      tail.rotation.z = s * 0.42;
+      g.add(tail);
+    }
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 12), accMat);
+    knot.scale.set(1, 1.05, 0.8);
+    knot.position.z = 0.02;
+    g.add(knot);
+  } else if (id === 'antlers') {
+    g.position.set(0, 0.40, 0.0);
+    const berryMat = accMat;
+    for (const s of [-1, 1] as const) {
+      const antler = new THREE.Group();
+      antler.position.set(s * 0.15, 0.03, 0);
+      antler.rotation.z = s * -0.30;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.046, 0.36, 10), mainMat);
+      trunk.position.y = 0.18;
+      antler.add(trunk);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), mainMat);
+      tip.position.y = 0.36;
+      antler.add(tip);
+      for (const [by, dir, len] of [
+        [0.14, 1, 0.17],
+        [0.24, -1, 0.14],
+      ] as const) {
+        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, len, 8), mainMat);
+        branch.position.set(s * dir * len * 0.36, by + len * 0.32, 0);
+        branch.rotation.z = s * dir * -0.85;
+        antler.add(branch);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), mainMat);
+        cap.position.set(s * dir * len * 0.74, by + len * 0.66, 0);
+        antler.add(cap);
+      }
+      const berry = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 10), berryMat);
+      berry.position.set(s * 0.02, 0.0, 0.07);
+      antler.add(berry);
+      g.add(antler);
+    }
+  } else if (id === 'fortune-cap') {
+    g.position.set(0, 0.36, -0.01);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.30, 26, 16, 0, Math.PI * 2, 0, Math.PI / 2), mainMat);
+    dome.scale.set(1, 0.72, 0.9);
+    g.add(dome);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.295, 0.034, 10, 30), accMat);
+    band.rotation.x = Math.PI / 2;
+    band.scale.set(1, 0.9, 1);
+    band.position.y = 0.012;
+    g.add(band);
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), accMat);
+    bead.position.y = 0.235;
+    g.add(bead);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), createStudioMat('#3fb27f', 0.6, 0.3));
+    gem.scale.set(1, 1.2, 0.5);
+    gem.position.set(0, 0.07, 0.27);
+    g.add(gem);
+  } else if (id === 'witch-hat') {
     g.position.set(0, 0.41, -0.01);
     g.rotation.set(-0.08, 0, -0.09);
 
@@ -500,14 +646,15 @@ function buildHeadTopMeshGroup(
       g.add(puff);
     }
   } else if (id === 'bucket-hat') {
-    g.position.set(0, 0.39, 0.01);
-    g.rotation.set(-0.04, 0, -0.06);
+    // Sits high enough, with a wide enough flare, that the brim clears the head all the way round
+    g.position.set(0, 0.415, 0.01);
+    g.rotation.set(-0.04, 0, -0.04);
 
     const top = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.34, 0.20, 26), mainMat);
     top.position.y = 0.11;
     g.add(top);
 
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.49, 0.12, 28, 1, true), mainMat);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.58, 0.13, 28, 1, true), mainMat);
     brim.material.side = THREE.DoubleSide;
     brim.position.y = -0.02;
     g.add(brim);
@@ -606,6 +753,11 @@ function buildFaceMeshGroup(id: string, getSurfaceZ: (x: number, y: number) => n
   return g;
 }
 
+/** Neck items that drape down over the chest rather than hugging the collar. */
+const DRAPED_NECK_IDS = new Set(['xmas-outfit', 'newyear-outfit']);
+/** Hats wide enough to sit over the ears: the ears tuck under them rather than pierce the brim. */
+const EAR_COVERING_HAT_IDS = new Set(['witch-hat', 'straw-hat', 'bucket-hat', 'beret', 'chef-hat']);
+
 function buildNeckMeshGroup(id: string, color: string, accent: string, cr: number): THREE.Group {
   const g = new THREE.Group();
   const zScale = Z_SCALE_3D;
@@ -613,7 +765,117 @@ function buildNeckMeshGroup(id: string, color: string, accent: string, cr: numbe
   const mainMat = createStudioMat(color, 0.24, 0.22);
   const accMat = createStudioMat(accent, 0.55, 0.3, '#fff4cc');
 
-  if (id === 'red-bowtie') {
+  const ring = (r: number, y: number, tube: number, mat: THREE.Material): THREE.Mesh => {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 10, 40), mat);
+    m.rotation.x = Math.PI / 2;
+    m.scale.set(1, zScale, 1);
+    m.position.y = y;
+    return m;
+  };
+  /** Short cape hugging the shoulders: a lathe from the collar flaring down over the upper chest. */
+  const cape = (mat: THREE.Material, hemY: number, hemR: number): THREE.Mesh => {
+    // Bottom-to-top so the lathe normals face outward
+    const pts = [
+      new THREE.Vector2(hemR, hemY),
+      new THREE.Vector2(hemR - 0.02, hemY * 0.8),
+      new THREE.Vector2(cr + 0.075, hemY * 0.45),
+      new THREE.Vector2(cr + 0.03, -0.02),
+      new THREE.Vector2(cr + 0.012, 0.05),
+    ];
+    const geo = new THREE.LatheGeometry(pts, 40);
+    const m = new THREE.Mesh(geo, mat);
+    (mat as THREE.ShaderMaterial).side = THREE.DoubleSide;
+    m.scale.set(1, 1, zScale);
+    return m;
+  };
+
+  if (id === 'knit-scarf') {
+    g.add(ring(cr + 0.035, -0.03, 0.062, mainMat));
+    g.add(ring(cr + 0.04, -0.085, 0.05, accMat));
+    g.add(ring(cr + 0.038, 0.02, 0.045, mainMat));
+    const tail = new THREE.Group();
+    tail.position.set(0.20, -0.09, (cr + 0.07) * zScale);
+    tail.rotation.z = -0.12;
+    const strip = new THREE.Mesh(new RoundedBoxGeometry(0.15, 0.30, 0.05, 3, 0.022), mainMat);
+    strip.position.y = -0.14;
+    tail.add(strip);
+    for (const y of [-0.10, -0.20]) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.154, 0.034, 0.054), accMat);
+      stripe.position.y = y;
+      tail.add(stripe);
+    }
+    for (const x of [-0.05, 0, 0.05]) {
+      const fringe = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.06, 6), accMat);
+      fringe.position.set(x, -0.315, 0);
+      tail.add(fringe);
+    }
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), mainMat);
+    knot.scale.set(1.1, 0.9, 0.7);
+    knot.position.set(0.17, -0.05, (cr + 0.07) * zScale);
+    g.add(tail, knot);
+  } else if (id === 'xmas-outfit') {
+    const hemY = -0.42;
+    const hemR = cr + 0.175;
+    const furMat = createStudioMat(accent, 0.1, 0.34, '#ffffff', 0.08);
+    g.add(cape(mainMat, hemY, hemR));
+    g.add(ring(hemR + 0.004, hemY, 0.058, furMat));
+    g.add(ring(cr + 0.03, 0.03, 0.058, furMat));
+    // Two pom-poms on strings + holly brooch at the throat
+    const frontZ = (cr + 0.085) * zScale;
+    for (const s of [-1, 1] as const) {
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.16, 6), furMat);
+      cord.position.set(s * 0.055, -0.10, frontZ + 0.012);
+      cord.rotation.z = s * 0.28;
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 12), furMat);
+      pom.position.set(s * 0.085, -0.20, frontZ + 0.03);
+      g.add(cord, pom);
+    }
+    const leafMat = createStudioMat('#2f9e5b', 0.3, 0.25);
+    for (const s of [-1, 1] as const) {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), leafMat);
+      leaf.scale.set(1.5, 0.62, 0.3);
+      leaf.position.set(s * 0.058, -0.005, frontZ + 0.012);
+      leaf.rotation.z = s * 0.4;
+      g.add(leaf);
+    }
+    const berryMat = createStudioMat('#ff4b3e', 0.6, 0.3);
+    for (const [bx, by] of [
+      [0, 0.0],
+      [-0.022, -0.035],
+      [0.024, -0.032],
+    ]) {
+      const berry = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), berryMat);
+      berry.position.set(bx, by, frontZ + 0.03);
+      g.add(berry);
+    }
+  } else if (id === 'newyear-outfit') {
+    const hemY = -0.44;
+    const hemR = cr + 0.17;
+    g.add(cape(mainMat, hemY, hemR));
+    g.add(ring(hemR + 0.002, hemY, 0.026, accMat));
+    g.add(ring(hemR - 0.012, hemY + 0.06, 0.012, accMat));
+    // Mandarin stand collar
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(cr + 0.022, cr + 0.03, 0.10, 40, 1, true), mainMat);
+    collar.scale.set(1, 1, zScale);
+    collar.position.y = 0.045;
+    g.add(collar);
+    g.add(ring(cr + 0.024, 0.095, 0.014, accMat));
+    // Frog-knot buttons down the front
+    for (let i = 0; i < 3; i++) {
+      const y = -0.07 - i * 0.105;
+      const r = cr + 0.045 + (hemR - cr - 0.045) * Math.pow((-y) / -hemY, 1.25);
+      const z = (r + 0.012) * zScale;
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.13, 8), accMat);
+      bar.rotation.z = Math.PI / 2;
+      bar.position.set(0, y, z);
+      g.add(bar);
+      for (const s of [-1, 0, 1]) {
+        const bead = new THREE.Mesh(new THREE.SphereGeometry(s === 0 ? 0.024 : 0.017, 10, 8), accMat);
+        bead.position.set(s * 0.068, y, z + 0.004);
+        g.add(bead);
+      }
+    }
+  } else if (id === 'red-bowtie') {
     const strapR = cr + 0.014;
     const strapPts: THREE.Vector3[] = [];
     for (let i = 0; i < 36; i++) {
@@ -891,6 +1153,7 @@ export function createAccessory3DPreviewMesh(
 
 interface Engine3DInternals {
   scene?: THREE.Scene;
+  watchAmt?: number;
   headMount: THREE.Group;
   catRoot: THREE.Group;
   headsetGroup?: THREE.Group;
@@ -1052,7 +1315,10 @@ export class AccessoryStage3D {
     const bellySwell = raw.bend?.bellySwell ?? 0;
 
     // Gentle downward slide when head pitches forward so collar stays snugly in the neck crease
-    const y0 = collarY - 0.16 * clampNum(pitch + 0.06, 0, 0.45);
+    const draped = DRAPED_NECK_IDS.has(this.currentLoadout.neck ?? '');
+    const nod = clampNum(pitch + 0.06, 0, 0.45);
+    // A cape must not slide down the widening chest with the nod the way a thin collar does
+    const y0 = collarY - (draped ? 0.04 : 0.16) * nod;
     const headW = smoothstepNum(1.14, 1.44, y0);
     const sSpine = smoothstepNum(0.14, 1.75, y0);
     const wTorso = Math.pow(Math.max(0, sSpine), 1.45);
@@ -1081,16 +1347,30 @@ export class AccessoryStage3D {
     const tx = clampNum(Math.atan(bz * dw) * 0.45, -0.16, 0.16);
     const tz = clampNum(-Math.atan(bx * dw) * 0.45, -0.16, 0.16);
     const shearMix = 1 - headW * 0.5;
-    this.neckGroup.rotation.set(ax + tx * shearMix, ay, az + tz * shearMix, 'YXZ');
+    if (draped) {
+      // Capes hang over the chest, which does not turn with the head: follow the torso lean
+      // instead, otherwise a nod (fishing, grooming) drives the hem straight through the body.
+      const lx = clampNum(Math.atan(bz * dw), -0.3, 0.3);
+      const lz = clampNum(-Math.atan(bx * dw), -0.3, 0.3);
+      this.neckGroup.rotation.set(ax * 0.22 + lx, ay * 0.3, az * 0.55 + lz, 'YXZ');
+    } else {
+      this.neckGroup.rotation.set(ax + tx * shearMix, ay, az + tz * shearMix, 'YXZ');
+    }
 
     // Scale radially to match live skin contour radius & bellySwell at y0, plus user neck X/Y/scale transform!
     const liveR = typeof raw.radiusAtY === 'function' ? raw.radiusAtY(y0) : baseR;
     const swell = 1 + bellySwell * smoothstepNum(1.30, 0.65, y0) * smoothstepNum(0.0, 0.25, y0);
-    const s = (liveR / Math.max(0.05, baseR)) * swell;
+    // Extra hem clearance while nodding: the chest bulges forward under the lowered chin
+    const s = (liveR / Math.max(0.05, baseR)) * swell * (draped ? 1.07 + 0.16 * nod : 1);
     const nt = getSlotTransform(this.currentLoadout, 'neck');
     this.neckGroup.position.x += nt.x * 0.30;
     this.neckGroup.position.y += nt.y * 0.28;
-    this.neckGroup.scale.set(s * nt.scale, nt.scale, s * nt.scale);
+    // Standing with the paws raised (TV, dancing): a cape gathers up into a short collar so the
+    // shoulders are free and the arms never poke through the cloth
+    const raised = draped ? smoothstepNum(0, 1, typeof raw.watchAmt === 'number' ? raw.watchAmt : 0) : 0;
+    const gatherY = mixNum(1, 0.62, raised);
+    const gatherR = mixNum(1, 0.94, raised);
+    this.neckGroup.scale.set(s * nt.scale * gatherR, nt.scale * gatherY, s * nt.scale * gatherR);
     this.neckGroup.updateMatrixWorld(true);
   }
 
@@ -1107,6 +1387,11 @@ export class AccessoryStage3D {
     hsGroup.updateMatrixWorld(true);
   }
 
+  /** Told whenever a cape-like neck piece is put on or taken off (it covers the outfit's collar). */
+  public onDrapedNeckChange: ((draped: boolean) => void) | null = null;
+  /** Told whenever a hat that covers the ears is put on or taken off. */
+  public onEarCoveringHatChange: ((covering: boolean) => void) | null = null;
+
   public apply(loadout: AccessoryLoadout): void {
     const mountChanged = this.syncCustomAdapterMount(true);
     const cm = this.getCollarMetrics();
@@ -1118,12 +1403,36 @@ export class AccessoryStage3D {
     this.lastAppliedSig = nextSig;
     this.currentLoadout = cloneWardrobeData(loadout);
     this.rebuild();
+    this.onDrapedNeckChange?.(DRAPED_NECK_IDS.has(this.currentLoadout.neck ?? ''));
+    this.onEarCoveringHatChange?.(EAR_COVERING_HAT_IDS.has(this.currentLoadout.headTop ?? ''));
   }
 
   public refreshFit(): void {
     this.lastAppliedSig = '';
     this.syncCustomAdapterMount(true);
     this.rebuild();
+  }
+
+  /** How much higher and wider than the default cat's the live head crown is. */
+  private getCrownFit(): { lift: number; scale: number } {
+    const raw = this.engine as unknown as { radiusAtY?: (y: number) => number };
+    if (typeof raw.radiusAtY !== 'function') return { lift: 0, scale: 1 };
+    const radiusAtY = (y: number): number => raw.radiusAtY!(y);
+    // Height at which the crown narrows to a hat's inner rim
+    const RIM_R = 0.3;
+    let lo = 1.5;
+    let hi = 2.2;
+    for (let i = 0; i < 18; i++) {
+      const mid = (lo + hi) / 2;
+      if (radiusAtY(mid) >= RIM_R) lo = mid;
+      else hi = mid;
+    }
+    const BASE_RIM_Y = 1.954;
+    const BASE_R_AT_186 = 0.53;
+    return {
+      lift: clampNum(lo - BASE_RIM_Y, 0, 0.3),
+      scale: clampNum(radiusAtY(1.86) / BASE_R_AT_186, 1, 1.35),
+    };
   }
 
   private applyGroupPivotTransform(
@@ -1332,6 +1641,12 @@ export class AccessoryStage3D {
         const acc = lo.headTopAccent || meta?.defaultAccent || '#f5c842';
         this.buildHeadTop(lo.headTop, col, acc);
         this.applyGroupPivotTransform(this.headGroup, 0, 0.42, 0, headT, 0.42, 0.42);
+        // Hats are modelled for the default head: on a wider or flatter crown (sculpted cats) lift and
+        // widen them to match, otherwise the head pushes up through the hat
+        const fit = this.getCrownFit();
+        const fs = headT.scale * fit.scale;
+        this.headGroup.position.y = 0.42 * (1 - fs) + headT.y * 0.42 + fit.lift;
+        this.headGroup.scale.setScalar(fs);
       }
     }
 
@@ -1794,7 +2109,88 @@ function drawHeadTop2D(
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  if (id === 'witch-hat') {
+  if (id === 'big-bow') {
+    ctx.translate(-30, -44);
+    ctx.rotate(-0.34);
+    ctx.fillStyle = col;
+    ctx.strokeStyle = 'rgba(0,0,0,0.32)';
+    ctx.lineWidth = 1.8;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(s * 10, -18, s * 27, -13);
+      ctx.quadraticCurveTo(s * 33, 0, s * 27, 13);
+      ctx.quadraticCurveTo(s * 10, 16, 0, 0);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(s * 3, 5);
+      ctx.lineTo(s * 16, 24);
+      ctx.lineTo(s * 5, 21);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = acc;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 6.5, 7.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (id === 'antlers') {
+    ctx.translate(0, -40);
+    ctx.strokeStyle = col;
+    for (const s of [-1, 1]) {
+      ctx.save();
+      ctx.translate(s * 22, 0);
+      ctx.rotate(s * 0.28);
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(0, 2);
+      ctx.lineTo(0, -34);
+      ctx.stroke();
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, -13);
+      ctx.lineTo(s * 13, -24);
+      ctx.moveTo(0, -22);
+      ctx.lineTo(s * -11, -32);
+      ctx.stroke();
+      ctx.fillStyle = acc;
+      ctx.beginPath();
+      ctx.arc(s * 4, 2, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (id === 'fortune-cap') {
+    ctx.translate(0, -35);
+    ctx.fillStyle = col;
+    ctx.strokeStyle = 'rgba(0,0,0,0.32)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-31, 0);
+    ctx.quadraticCurveTo(-30, -27, 0, -28);
+    ctx.quadraticCurveTo(30, -27, 31, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = acc;
+    ctx.beginPath();
+    traceRoundRectPath(ctx, -33, -5, 66, 9, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -31, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#3fb27f';
+    ctx.beginPath();
+    ctx.moveTo(0, -17);
+    ctx.lineTo(5, -11.5);
+    ctx.lineTo(0, -6);
+    ctx.lineTo(-5, -11.5);
+    ctx.closePath();
+    ctx.fill();
+  } else if (id === 'witch-hat') {
     ctx.translate(0, -48);
     ctx.rotate(-0.08);
     ctx.fillStyle = col;
@@ -1997,7 +2393,148 @@ function drawNeck2D(
   turnX: number,
 ): void {
   const edgeX = hw - 1;
-  if (id === 'red-bowtie') {
+  const outline = 'rgba(0,0,0,0.30)';
+  /** Short cape: from the neck crease flaring down over the shoulders, with a scooped hem. */
+  const capePath = (hem: number, flare: number) => {
+    ctx.beginPath();
+    ctx.moveTo(-edgeX, -7);
+    ctx.quadraticCurveTo(turnX, 5, edgeX, -7);
+    ctx.quadraticCurveTo(edgeX + flare * 0.9, hem * 0.45, edgeX + flare, hem - 6);
+    ctx.quadraticCurveTo(turnX * 0.6, hem + 13, -edgeX - flare, hem - 6);
+    ctx.quadraticCurveTo(-edgeX - flare * 0.9, hem * 0.45, -edgeX, -7);
+    ctx.closePath();
+  };
+  const hemStroke = (hem: number, flare: number, width: number, color: string, lift = 0) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-edgeX - flare + lift * 0.3, hem - 6 - lift);
+    ctx.quadraticCurveTo(turnX * 0.6, hem + 13 - lift, edgeX + flare - lift * 0.3, hem - 6 - lift);
+    ctx.stroke();
+  };
+  const neckStroke = (width: number, color: string, dy = 0) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-edgeX, -6 + dy);
+    ctx.quadraticCurveTo(turnX * 1.2, 7 + dy, edgeX, -6 + dy);
+    ctx.stroke();
+  };
+  if (id === 'knit-scarf') {
+    const midX = turnX * 0.6;
+    // Hanging tail first, so the wrap overlaps it
+    ctx.save();
+    ctx.translate(midX + 17, 3);
+    ctx.rotate(0.1);
+    ctx.fillStyle = col;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    traceRoundRectPath(ctx, -9, 0, 18, 40, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = acc;
+    ctx.fillRect(-9, 17, 18, 4.5);
+    ctx.fillRect(-9, 27, 18, 4.5);
+    ctx.strokeStyle = acc;
+    ctx.lineWidth = 2;
+    for (const fx of [-6, 0, 6]) {
+      ctx.beginPath();
+      ctx.moveTo(fx, 40);
+      ctx.lineTo(fx, 46);
+      ctx.stroke();
+    }
+    ctx.restore();
+    neckStroke(17, outline);
+    neckStroke(15, col);
+    neckStroke(3.4, acc, 4.5);
+    ctx.fillStyle = col;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(midX + 16, 2, 9, 7.5, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (id === 'xmas-outfit') {
+    const hem = 44;
+    const flare = 15;
+    capePath(hem, flare);
+    ctx.fillStyle = col;
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    hemStroke(hem, flare, 12.5, 'rgba(0,0,0,0.18)');
+    hemStroke(hem, flare, 11, acc);
+    neckStroke(12, 'rgba(0,0,0,0.18)');
+    neckStroke(10.5, acc);
+    const midX = turnX * 0.6;
+    // Pom-poms on strings
+    for (const s of [-1, 1]) {
+      ctx.strokeStyle = acc;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(midX + s * 2, 6);
+      ctx.lineTo(midX + s * 9, 22);
+      ctx.stroke();
+      ctx.fillStyle = acc;
+      ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(midX + s * 10, 25, 5.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Holly brooch
+    ctx.fillStyle = '#2f9e5b';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(midX + s * 6.5, 3, 7, 3.4, s * -0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ff4b3e';
+    for (const [bx, by] of [
+      [0, 2],
+      [-2.6, 6],
+      [2.8, 5.6],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(midX + bx, by, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (id === 'newyear-outfit') {
+    const hem = 46;
+    const flare = 14;
+    capePath(hem, flare);
+    ctx.fillStyle = col;
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    hemStroke(hem, flare, 4.2, acc);
+    hemStroke(hem, flare, 1.6, acc, 7);
+    // Stand collar with gold piping
+    neckStroke(11, col, -2);
+    neckStroke(2.6, acc, -7);
+    const midX = turnX * 0.6;
+    ctx.strokeStyle = acc;
+    ctx.fillStyle = acc;
+    for (let i = 0; i < 3; i++) {
+      const y = 10 + i * 11.5;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(midX - 8.5, y);
+      ctx.lineTo(midX + 8.5, y);
+      ctx.stroke();
+      for (const s of [-1, 0, 1]) {
+        ctx.beginPath();
+        ctx.arc(midX + s * 8.5, y, s === 0 ? 2.9 : 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (id === 'red-bowtie') {
     // Snug curved collar band hugging the full neck width
     const ctrlX = turnX * 1.4;
     const midX = ctrlX * 0.5;
@@ -2039,6 +2576,13 @@ export function renderAccessoryThumbSvg(item: AccessoryCatalogItem): string {
   const c = item.defaultColor;
   const a = item.defaultAccent;
   switch (item.id) {
+    case 'big-bow':
+    case 'antlers':
+    case 'fortune-cap':
+    case 'knit-scarf':
+    case 'xmas-outfit':
+    case 'newyear-outfit':
+      return renderNyakoAccessorySvg(item.id, c, a);
     case 'witch-hat':
       return `<svg viewBox="0 0 100 100"><ellipse cx="50" cy="74" rx="40" ry="10" fill="${c}"/><path d="M26 72 Q42 30 64 14 Q68 42 74 72 Z" fill="${c}"/><rect x="29" y="61" width="42" height="9" rx="3" fill="${a}"/><rect x="44" y="60" width="12" height="11" rx="2" fill="none" stroke="#fff6cc" stroke-width="2.5"/></svg>`;
     case 'beret':

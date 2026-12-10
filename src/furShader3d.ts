@@ -542,7 +542,29 @@ export class FurShaderSystem {
       uPlushGhost: { value: 0.55 },
       uPlushBelly: { value: 0.65 },
       uPlushShellThickness: { value: 0.044 },
+      // Full-body festive outfit painted over torso + sleeves (0 = off)
+      uOutfit: { value: 0 },
+      uOutfitStyle: { value: 0 },
+      uOutfitNoCollar: { value: 0 },
+      uOutfitMain: { value: new THREE.Color('#d42a2a') },
+      uOutfitTrim: { value: new THREE.Color('#ffffff') },
+      uOutfitAcc: { value: new THREE.Color('#f5c842') },
     };
+  }
+
+  /** Dress the cat in a full-body outfit (null takes it off). */
+  /** Drop the outfit's contrast collar band while a cape covers the neck. */
+  public setOutfitCollarHidden(hidden: boolean): void {
+    this.uniforms.uOutfitNoCollar.value = hidden ? 1 : 0;
+  }
+
+  public setOutfit(spec: { style: number; main: string; trim: string; accent: string } | null): void {
+    this.uniforms.uOutfit.value = spec ? 1 : 0;
+    if (!spec) return;
+    this.uniforms.uOutfitStyle.value = spec.style;
+    (this.uniforms.uOutfitMain.value as THREE.Color).set(spec.main);
+    (this.uniforms.uOutfitTrim.value as THREE.Color).set(spec.trim);
+    (this.uniforms.uOutfitAcc.value as THREE.Color).set(spec.accent);
   }
 
   public setPlushFur(cfg: PlushFurConfig | null): void {
@@ -677,6 +699,8 @@ export class FurShaderSystem {
       uniform vec3 uFur, uLight, uDark, uPatchA, uPatchB, uPoint, uInner, uPawColor, uEarOuter, uEarTip, uArmColor, uTailBase, uTailTip;
       uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uInnerAmt, uShade, uIsDarkFur, uEarOuterAmt, uEarTipAmt, uEarInnerStyle, uArmColorAmt, uTailBaseAmt, uTailTipAmt, uTailStripes, uTailGradient;
       uniform float uPlushAmt, uPlushSilver, uPlushGhost, uPlushBelly;
+      uniform float uOutfit, uOutfitStyle, uOutfitNoCollar;
+      uniform vec3 uOutfitMain, uOutfitTrim, uOutfitAcc;
       uniform int uSpotCount;
       uniform vec4 uSpotPos[${MAX_CUSTOM_SPOTS}];
       uniform vec4 uSpotCol[${MAX_CUSTOM_SPOTS}];
@@ -1063,6 +1087,90 @@ export class FurShaderSystem {
           col = mix(col, uTailTip, smoothstep(tTipStart, tTipEnd, vAlong) * uTailTipAmt * (1.0 - uTailStripes));
         #endif
 
+        // Full-body festive outfit: cloth mask + pattern in rest space, lit separately below
+        float cloth = 0.0;
+        vec3 clothCol = uOutfitMain;
+        if (uOutfit > 0.5) {
+          #ifdef CAT_BODY
+            cloth = smoothstep(0.165, 0.185, p.y) * (1.0 - smoothstep(1.25, 1.275, p.y));
+            float oFront = smoothstep(0.0, 0.10, p.z);
+            float oAng = atan(p.x, p.z);
+            float hemBand = 1.0 - smoothstep(0.285, 0.30, p.y);
+            // (no contrast collar under a cape: its fur would speckle through the cape's neckline)
+            float colBand = smoothstep(1.165, 1.18, p.y) * (1.0 - uOutfitNoCollar);
+            if (uOutfitStyle < 0.5) {
+              // Santa suit
+              float placket = (1.0 - smoothstep(0.045, 0.056, abs(p.x))) * oFront;
+              clothCol = mix(clothCol, uOutfitTrim, max(max(hemBand, colBand), placket));
+              float belt = smoothstep(0.585, 0.60, p.y) * (1.0 - smoothstep(0.70, 0.715, p.y));
+              // Only the buckle strap in front and the back of the belt: at the sides the resting arms
+              // cut it into stray black pieces that read as holes under a cape
+              belt *= max(1.0 - smoothstep(0.20, 0.23, abs(p.x)), 1.0 - smoothstep(-0.12, -0.04, p.z));
+              clothCol = mix(clothCol, vec3(0.012, 0.012, 0.016), belt);
+              vec2 bq = vec2(p.x, p.y - 0.65);
+              float bOut = (1.0 - smoothstep(0.098, 0.108, abs(bq.x))) * (1.0 - smoothstep(0.078, 0.088, abs(bq.y)));
+              float bIn = (1.0 - smoothstep(0.052, 0.062, abs(bq.x))) * (1.0 - smoothstep(0.036, 0.046, abs(bq.y)));
+              clothCol = mix(clothCol, uOutfitAcc, bOut * (1.0 - bIn) * oFront);
+            } else if (uOutfitStyle < 1.5) {
+              // Tang jacket: gold piping, stand collar and frog buttons
+              float pipe = (1.0 - smoothstep(0.218, 0.226, p.y));
+              pipe = max(pipe, smoothstep(0.248, 0.254, p.y) * (1.0 - smoothstep(0.264, 0.270, p.y)));
+              pipe = max(pipe, smoothstep(1.165, 1.172, p.y) * (1.0 - smoothstep(1.190, 1.197, p.y)));
+              pipe = max(pipe, (1.0 - smoothstep(0.010, 0.016, abs(p.x))) * oFront * (1.0 - smoothstep(1.16, 1.17, p.y)));
+              for (int bi = 0; bi < 3; bi++) {
+                float by = 1.04 - float(bi) * 0.17;
+                float bar = (1.0 - smoothstep(0.115, 0.125, abs(p.x))) * (1.0 - smoothstep(0.011, 0.017, abs(p.y - by)));
+                float knotC = 1.0 - smoothstep(0.034, 0.042, length(vec2(p.x, p.y - by)));
+                float knotS = 1.0 - smoothstep(0.022, 0.030, length(vec2(abs(p.x) - 0.12, p.y - by)));
+                pipe = max(pipe, max(bar, max(knotC, knotS)) * oFront);
+              }
+              clothCol = mix(clothCol, uOutfitTrim, pipe);
+            } else if (uOutfitStyle < 2.5) {
+              // Pumpkin suit: ribs, leafy collar and a jack-o'-lantern face
+              clothCol *= mix(0.80, 1.0, smoothstep(0.0, 0.6, 0.5 + 0.5 * cos(oAng * 9.0)));
+              float zig = abs(fract(oAng * 1.9) - 0.5) * 2.0;
+              clothCol = mix(clothCol, uOutfitTrim, smoothstep(1.085 + zig * 0.10, 1.10 + zig * 0.10, p.y));
+              vec2 eq = vec2(abs(p.x) - 0.23, p.y - 0.86);
+              float eye = step(-0.08, eq.y) * (1.0 - smoothstep(0.0, 0.012, eq.y - 0.10 + abs(eq.x) * 1.5));
+              float my = p.y - (0.50 + p.x * p.x * 1.25);
+              float mouth = (1.0 - smoothstep(0.058, 0.068, abs(my))) * (1.0 - smoothstep(0.30, 0.32, abs(p.x)));
+              float tooth = step(0.5, fract(p.x * 5.5 + 0.25)) * step(0.012, my);
+              clothCol = mix(clothCol, uOutfitAcc, max(eye, mouth * (1.0 - tooth)) * oFront);
+            } else if (uOutfitStyle > 3.5) {
+              // Animal hoodie: worn open at the front so the cat's own chest shows, soft hem,
+              // a lighter facing along the opening; the bunny adds two pom-poms on strings
+              float ow = 0.11 + 0.21 * (1.0 - smoothstep(0.30, 1.20, p.y));
+              float openF = (1.0 - smoothstep(ow - 0.015, ow + 0.015, abs(p.x))) * oFront;
+              float facing = (1.0 - smoothstep(ow + 0.035, ow + 0.05, abs(p.x))) * oFront;
+              clothCol = mix(clothCol, uOutfitAcc, hemBand * 0.55);
+              clothCol = mix(clothCol, mix(uOutfitMain, uOutfitTrim, 0.45), facing);
+              if (uOutfitStyle > 5.5 && uOutfitStyle < 6.5) {
+                float cord = (1.0 - smoothstep(0.008, 0.014, abs(abs(p.x) - 0.27))) * step(0.98, p.y);
+                float pom = 1.0 - smoothstep(0.070, 0.082, length(vec2(abs(p.x) - 0.27, p.y - 0.94)));
+                clothCol = mix(clothCol, uOutfitTrim, max(cord, pom) * oFront);
+              }
+              cloth *= 1.0 - openF;
+            } else {
+              // Sweetheart sweater: ribbed hem and collar, big heart on the tummy
+              float rib = 0.5 + 0.5 * step(0.5, fract(oAng * 6.5));
+              clothCol = mix(clothCol, uOutfitTrim * mix(0.86, 1.0, rib), max(hemBand, colBand));
+              vec2 hq = vec2(p.x, p.y - 0.70) / 0.22;
+              float hv = hq.x * hq.x + hq.y * hq.y - 1.0;
+              float heart = 1.0 - smoothstep(-0.02, 0.06, hv * hv * hv - hq.x * hq.x * hq.y * hq.y * hq.y);
+              clothCol = mix(clothCol, uOutfitAcc, heart * oFront);
+            }
+          #endif
+          #ifdef ARM
+            // Sleeves with a cuff near the wrist (hind legs reuse this as trousers)
+            cloth = 1.0;
+            float cuff = smoothstep(0.70, 0.725, vAlong);
+            if (uOutfitStyle > 0.5 && uOutfitStyle < 1.5) {
+              cuff = smoothstep(0.80, 0.815, vAlong) * (1.0 - smoothstep(0.86, 0.875, vAlong));
+            }
+            clothCol = mix(clothCol, uOutfitTrim, cuff);
+          #endif
+        }
+
         // Designer-vinyl / soft matte-velvet 3D studio lighting (inspired by KuroCat app icon — ZERO KeyCat white outline!)
         vec3 n = normalize(vNormal);
         vec3 v = normalize(vViewDir);
@@ -1114,6 +1222,14 @@ export class FurShaderSystem {
             float rimStrength = mix(0.14, 0.03, uPlushAmt);
           #endif
           col *= 1.0 - uShade * rimStrength * pow(1.0 - ndv, 2.2);
+        }
+
+        if (cloth > 0.001) {
+          // Soft matte fabric shading, independent of the dark-velvet fur path
+          float clothWrap = keyLit * 0.5 + 0.5;
+          vec3 clothLit = clothCol * mix(0.74, 1.05, smoothstep(0.10, 0.95, clothWrap)) * mix(1.0, baseAO, 0.6);
+          clothLit *= 1.0 - 0.14 * pow(1.0 - ndv, 2.2);
+          col = mix(col, clothLit, cloth);
         }
 
         // Optional British Shorthair / Long-Haired Plush Velvet Fur Layer (bypassed at 0 cost when uPlushAmt == 0)
@@ -1231,7 +1347,7 @@ export class FurShaderSystem {
         uniform vec4 uBend;
         uniform vec3 uHeadRot;
       #endif
-      uniform float uPlushAmt;
+      uniform float uPlushAmt, uOutfit;
       uniform float uPlushShellThickness;
       uniform float uShellFrac;
       varying vec3 vRest;
@@ -1257,6 +1373,8 @@ export class FurShaderSystem {
           fluffMask *= (1.0 - eyeClear * frontFace * hZone * 0.94);
           // Keep desk base clean
           fluffMask *= smoothstep(0.01, 0.09, rest.y);
+          // Clothes are not furry: no fuzz halo over a full-body outfit (it would also poke through capes)
+          fluffMask *= 1.0 - uOutfit * smoothstep(0.14, 0.19, rest.y) * (1.0 - smoothstep(1.27, 1.33, rest.y));
         #else
           // Ear shell: fluffy outer edge & base, clear inner ear scoop
           float earInnerClear = (1.0 - smoothstep(0.05, 0.14, abs(rest.x))) * smoothstep(0.04, 0.10, rest.y) * smoothstep(0.0, 0.05, rest.z);

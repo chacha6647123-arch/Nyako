@@ -1,3 +1,5 @@
+import { DANCE_BALL_RADIUS, danceBall, danceBody, danceMoveIndex, dancePaw, normalizeDanceStyle, type DanceStyle } from './danceMoves';
+import { getFestiveOutfit, type FestiveOutfitSpec } from './festiveOutfits';
 import {
   KEYBOARD_LAYOUTS,
   getKeyboardLayout,
@@ -42,7 +44,12 @@ import { PlazaSprite2DRenderer } from './plazaSprite2dRenderer';
 import type { Sprite2DPeripheralTheme, Sprite2DSpec } from './wardrobeTypes';
 
 export const LOGICAL_W = 420;
-export const LOGICAL_H = 440;
+export const LOGICAL_H = 440;
+/** How far the hind legs extend below the seated body when the cat stands to lift the TV. */
+const WATCH_STAND_DROP = 46;
+/** Pixels per 3D-local unit when the 2D cat dances the shared choreography. */
+const DANCE_PX_X = 108;
+const DANCE_PX_Y = 106;
 export type CatBreed = 'black' | 'ragdoll' | 'dafeiyu';
 
 export interface Fishing2DPose {
@@ -1107,7 +1114,32 @@ export class KuroCatEngine {
     this.squashSpring.kick(0.9);
   }
 
+  /**
+   * Logical-to-canvas transform. Watch-together mode folds its reframing in here (the cat shrinks and
+   * sits where the desk used to be so the TV lifted overhead fits), which keeps rendering, hit testing
+   * and overlay accessories all in agreement.
+   */
   private getViewportTransform(): { offsetX: number; offsetY: number; uniformScale: number } {
+    const base = this.getBaseViewportTransform();
+    if (this.watchAmt <= 0.004) return base;
+    const wa = this.watchAmt * this.watchAmt * (3 - 2 * this.watchAmt);
+    // Dancing needs far less room than the overhead TV does
+    const room = wa * (0.3 + 0.7 * Math.min(1, this.tvAmt / Math.max(0.001, this.watchAmt)));
+    const k = 1 - 0.29 * room;
+    const footY = this.catBaseY + 12 + WATCH_STAND_DROP * wa;
+    const footTarget = footY + (this.logicalH - 16 - footY) * room;
+    const dance = this.danceAmt;
+    const beat = this.danceBeat();
+    const sway = dance * Math.sin(Math.PI * beat);
+    const lean = dance * danceBody(this.danceStyle, danceMoveIndex(this.danceStyle, beat, this.danceMoveOffset), beat).lean;
+    return {
+      offsetX: base.offsetX + base.uniformScale * (this.catCenterX * (1 - k) + 9 * lean * k),
+      offsetY: base.offsetY + base.uniformScale * (footTarget - k * footY - 8 * Math.abs(sway) * k),
+      uniformScale: base.uniformScale * k,
+    };
+  }
+
+  private getBaseViewportTransform(): { offsetX: number; offsetY: number; uniformScale: number } {
     const cw = this.canvas.width;
     const ch = this.canvas.height;
     if (this.embedded) {
@@ -1988,6 +2020,550 @@ export class KuroCatEngine {
     this.wakeAction();
   }
 
+  /** Full-body festive outfit painted onto the cat (null / unknown id takes it off). */
+  public setFestiveOutfit(id: string | null): void {
+    const next = getFestiveOutfit(id);
+    if (next === this.festiveOutfit) return;
+    this.festiveOutfit = next;
+    this.wakeAction();
+  }
+
+  /** Torso garment: clipped to the live body silhouette between the neck and the hips, then decorated. */
+  private drawFestiveOutfit2D(ctx: CanvasRenderingContext2D, breath: number, purrShift: number): void {
+    const o = this.festiveOutfit;
+    if (!o) return;
+    const chub = this.customSkin?.contour.bodyChubbiness ?? 1.0;
+    const swell = 1 + this.sleepAmount * 0.085 - Math.min(1, this.scruffAmount) * 0.14;
+    const hwAt = (t: number): number => {
+      let hw = BODY_SLICES[BODY_SLICES.length - 1].hw;
+      for (let i = 1; i < BODY_SLICES.length; i++) {
+        const a = BODY_SLICES[i - 1];
+        const b = BODY_SLICES[i];
+        if (t <= b.t) {
+          hw = a.hw + ((b.hw - a.hw) * (t - a.t)) / (b.t - a.t);
+          break;
+        }
+      }
+      return hw * chub * (t > 0.45 ? swell : 1) + 1.4;
+    };
+    /** Point on the body at spine parameter t, fx in [-1, 1] across the body width. */
+    const at = (t: number, fx: number): Vec2 => {
+      const sp = this.spinePoint(t, breath);
+      return { x: sp.x + purrShift + fx * hwAt(t), y: sp.y };
+    };
+    const T_TOP = 0.425;
+    const T_HEM = 0.945;
+    const ts = [T_TOP, 0.47, 0.57, 0.68, 0.79, 0.90, T_HEM];
+    const tracePath = () => {
+      const L = ts.map((t) => at(t, -1));
+      const R = ts.map((t) => at(t, 1));
+      const top = at(T_TOP + 0.022, 0);
+      const bottom = at(T_HEM + 0.045, 0);
+      ctx.beginPath();
+      ctx.moveTo(L[0].x, L[0].y);
+      ctx.quadraticCurveTo(top.x, top.y + 6, R[0].x, R[0].y);
+      for (let i = 1; i < R.length; i++) {
+        const mx = (R[i - 1].x + R[i].x) / 2;
+        const my = (R[i - 1].y + R[i].y) / 2;
+        ctx.quadraticCurveTo(R[i - 1].x, R[i - 1].y, mx, my);
+      }
+      ctx.lineTo(R[R.length - 1].x, R[R.length - 1].y);
+      ctx.quadraticCurveTo(bottom.x, bottom.y + 4, L[L.length - 1].x, L[L.length - 1].y);
+      for (let i = L.length - 2; i >= 0; i--) {
+        const mx = (L[i + 1].x + L[i].x) / 2;
+        const my = (L[i + 1].y + L[i].y) / 2;
+        ctx.quadraticCurveTo(L[i + 1].x, L[i + 1].y, mx, my);
+      }
+      ctx.closePath();
+    };
+    /** Stroke a band following the body's curve at spine parameter t. */
+    const band = (t: number, width: number, color: string, sag = 5) => {
+      const l = at(t, -1.1);
+      const r = at(t, 1.1);
+      const c = at(t, 0);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.moveTo(l.x, l.y);
+      ctx.quadraticCurveTo(c.x, c.y + sag * 2, r.x, r.y);
+      ctx.stroke();
+    };
+    const centreLine = (t0: number, t1: number, width: number, color: string) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const pt = at(t0 + ((t1 - t0) * i) / 6, 0);
+        if (i === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.stroke();
+    };
+
+    ctx.save();
+    tracePath();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = o.main;
+    ctx.fill();
+    if (o.style === 0) {
+      band(T_HEM - 0.012, 13, o.trim, 4);
+      band(T_TOP + 0.012, 11, o.trim, 4);
+      centreLine(T_TOP, T_HEM, 9, o.trim);
+      band(0.735, 9.5, '#18181c', 3.5);
+      const bk = at(0.735, 0);
+      ctx.strokeStyle = o.accent;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(bk.x - 8, bk.y + 0.5, 16, 13);
+    } else if (o.style === 1) {
+      band(T_HEM - 0.006, 3.4, o.trim, 4);
+      band(T_HEM - 0.04, 1.6, o.trim, 4);
+      band(T_TOP + 0.03, 2.6, o.trim, 4);
+      centreLine(T_TOP + 0.04, T_HEM, 2.2, o.trim);
+      ctx.fillStyle = o.accent;
+      ctx.strokeStyle = o.accent;
+      for (const bt of [0.54, 0.64, 0.74]) {
+        const c = at(bt, 0);
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(c.x - 12, c.y);
+        ctx.lineTo(c.x + 12, c.y);
+        ctx.stroke();
+        for (const dx of [-12, 0, 12]) {
+          ctx.beginPath();
+          ctx.arc(c.x + dx, c.y, dx === 0 ? 3.6 : 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (o.style === 2) {
+      // Pumpkin ribs
+      ctx.strokeStyle = 'rgba(120, 52, 6, 0.30)';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      for (const fx of [-0.62, -0.26, 0.26, 0.62]) {
+        ctx.beginPath();
+        const a0 = at(T_TOP, fx * 0.8);
+        const a1 = at(0.72, fx * 1.08);
+        const a2 = at(T_HEM, fx * 0.8);
+        ctx.moveTo(a0.x, a0.y);
+        ctx.quadraticCurveTo(a1.x, a1.y, a2.x, a2.y);
+        ctx.stroke();
+      }
+      // Leafy zig-zag collar
+      ctx.fillStyle = o.trim;
+      ctx.beginPath();
+      const cl = at(T_TOP - 0.02, -1.2);
+      ctx.moveTo(cl.x, cl.y);
+      const teeth = 7;
+      for (let i = 0; i <= teeth; i++) {
+        const fx = -1.1 + (2.2 * i) / teeth;
+        const dip = at(T_TOP + 0.085, fx);
+        const up = at(T_TOP + 0.04, fx + 1.1 / teeth);
+        ctx.lineTo(dip.x, dip.y + 3 * (1 - fx * fx));
+        if (i < teeth) ctx.lineTo(up.x, up.y + 3 * (1 - fx * fx));
+      }
+      const cr = at(T_TOP - 0.02, 1.2);
+      ctx.lineTo(cr.x, cr.y);
+      ctx.closePath();
+      ctx.fill();
+      // Jack-o'-lantern face
+      ctx.fillStyle = o.accent;
+      for (const sg of [-1, 1]) {
+        const e = at(0.62, sg * 0.36);
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y - 9);
+        ctx.lineTo(e.x + 10, e.y + 6);
+        ctx.lineTo(e.x - 10, e.y + 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+      const m = at(0.775, 0);
+      ctx.beginPath();
+      ctx.moveTo(m.x - 26, m.y - 8);
+      ctx.quadraticCurveTo(m.x, m.y + 16, m.x + 26, m.y - 8);
+      ctx.lineTo(m.x + 17, m.y - 3);
+      ctx.lineTo(m.x + 11, m.y + 3.5);
+      ctx.lineTo(m.x + 5, m.y - 1);
+      ctx.lineTo(m.x - 1, m.y + 4.5);
+      ctx.lineTo(m.x - 8, m.y - 1);
+      ctx.lineTo(m.x - 14, m.y + 2.5);
+      ctx.closePath();
+      ctx.fill();
+    } else if (o.style >= 4) {
+      // Animal onesie: pale tummy panel and a soft hem; the bunny adds two pom-poms on strings
+      band(T_HEM - 0.004, 9, o.accent, 4);
+      const tm = at(0.72, 0);
+      ctx.fillStyle = o.trim;
+      ctx.beginPath();
+      ctx.ellipse(tm.x, tm.y, 30, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (o.decor === 'bunny-ears') {
+        for (const sg of [-1, 1]) {
+          const c0 = at(T_TOP, sg * 0.24);
+          const c1 = at(0.55, sg * 0.24);
+          ctx.strokeStyle = o.trim;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(c0.x, c0.y);
+          ctx.lineTo(c1.x, c1.y);
+          ctx.stroke();
+          ctx.fillStyle = o.trim;
+          ctx.beginPath();
+          ctx.arc(c1.x, c1.y + 4, 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else {
+      band(T_HEM - 0.012, 13, o.trim, 4);
+      band(T_TOP + 0.012, 10, o.trim, 4);
+      // Rib-knit ticks on the hem
+      ctx.strokeStyle = 'rgba(214, 120, 150, 0.45)';
+      ctx.lineWidth = 1.4;
+      for (let i = -6; i <= 6; i++) {
+        const a0 = at(T_HEM - 0.03, i / 6.5);
+        ctx.beginPath();
+        ctx.moveTo(a0.x, a0.y - 1 + 6 * (1 - (i / 6.5) ** 2));
+        ctx.lineTo(a0.x, a0.y + 10 + 6 * (1 - (i / 6.5) ** 2));
+        ctx.stroke();
+      }
+      const h = at(0.685, 0);
+      const hs = 1.05;
+      ctx.fillStyle = o.accent;
+      ctx.beginPath();
+      ctx.moveTo(h.x, h.y + 19 * hs);
+      ctx.bezierCurveTo(h.x - 30 * hs, h.y, h.x - 20 * hs, h.y - 22 * hs, h.x, h.y - 8 * hs);
+      ctx.bezierCurveTo(h.x + 20 * hs, h.y - 22 * hs, h.x + 30 * hs, h.y, h.x, h.y + 19 * hs);
+      ctx.fill();
+    }
+    ctx.restore();
+    tracePath();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.26)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+    if (o.hood) this.drawFestiveHood2D(ctx, o, at);
+  }
+
+  /** Hood of an animal onesie: wraps the head, leaves the face open, and carries the animal's topper. */
+  private drawFestiveHood2D(
+    ctx: CanvasRenderingContext2D,
+    o: FestiveOutfitSpec,
+    at: (t: number, fx: number) => Vec2,
+  ): void {
+    const hood = o.hood ?? o.main;
+    const crown = at(0.12, 0);
+    const face = at(0.235, 0);
+    const neck = at(0.40, 0);
+    const half = at(0.30, 1).x - at(0.30, 0).x;
+    const top = crown.y - 34;
+    const outline = 'rgba(0, 0, 0, 0.26)';
+    ctx.save();
+    ctx.lineJoin = 'round';
+
+    // Toppers that sit behind the hood
+    if (o.decor === 'bunny-ears') {
+      for (const sg of [-1, 1]) {
+        ctx.save();
+        ctx.translate(crown.x + sg * 22, top + 8);
+        ctx.rotate(sg * 0.16);
+        ctx.fillStyle = hood;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(0, -30, 11, 34, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = o.accent;
+        ctx.beginPath();
+        ctx.ellipse(0, -30, 5, 25, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (o.decor === 'fin') {
+      ctx.fillStyle = o.accent;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(crown.x - 15, top + 8);
+      ctx.quadraticCurveTo(crown.x - 2, top - 26, crown.x + 10, top - 30);
+      ctx.quadraticCurveTo(crown.x + 8, top - 6, crown.x + 17, top + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (o.decor === 'spikes') {
+      ctx.fillStyle = o.accent;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1.6;
+      for (const [dx, h] of [[-26, 15], [0, 24], [26, 15]] as const) {
+        ctx.beginPath();
+        ctx.moveTo(crown.x + dx - 11, top + 9 + Math.abs(dx) * 0.22);
+        ctx.lineTo(crown.x + dx, top - h + Math.abs(dx) * 0.22);
+        ctx.lineTo(crown.x + dx + 11, top + 9 + Math.abs(dx) * 0.22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Ear pockets (the cat's own ears go inside)
+    for (const sg of [-1, 1]) {
+      const ex = crown.x + sg * half * 0.62;
+      ctx.fillStyle = o.ear;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(ex - sg * 20, top + 16);
+      ctx.quadraticCurveTo(ex + sg * 2, top - 30, ex + sg * 16, top - 22);
+      ctx.quadraticCurveTo(ex + sg * 24, top + 2, ex + sg * 22, top + 30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Hood shell with the face opening punched out
+    const shell = new Path2D();
+    const rx = half + 9;
+    shell.moveTo(neck.x - half * 0.9, neck.y + 2);
+    shell.bezierCurveTo(face.x - rx - 6, face.y + 26, face.x - rx - 4, top + 26, crown.x - rx * 0.62, top + 4);
+    shell.quadraticCurveTo(crown.x, top - 12, crown.x + rx * 0.62, top + 4);
+    shell.bezierCurveTo(face.x + rx + 4, top + 26, face.x + rx + 6, face.y + 26, neck.x + half * 0.9, neck.y + 2);
+    shell.quadraticCurveTo(neck.x, neck.y + 12, neck.x - half * 0.9, neck.y + 2);
+    shell.closePath();
+    const openRx = half * 0.86;
+    const openRy = 31;
+    const openCy = face.y + 4;
+    const whole = new Path2D(shell);
+    whole.ellipse(face.x, openCy, openRx, openRy, 0, 0, Math.PI * 2);
+    ctx.fillStyle = hood;
+    ctx.fill(whole, 'evenodd');
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.6;
+    ctx.stroke(shell);
+    // Shaded rim around the opening for depth
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(face.x, openCy, openRx + 2, openRy + 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (o.teeth) {
+      // Teeth hanging from the top edge of the opening
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 1;
+      const n = 7;
+      for (let i = 0; i < n; i++) {
+        const a0 = Math.PI * (1.14 + (0.72 * i) / n);
+        const a1 = Math.PI * (1.14 + (0.72 * (i + 1)) / n);
+        const am = (a0 + a1) / 2;
+        ctx.beginPath();
+        ctx.moveTo(face.x + Math.cos(a0) * openRx, openCy + Math.sin(a0) * openRy);
+        ctx.lineTo(face.x + Math.cos(am) * openRx * 0.9, openCy + Math.sin(am) * openRy * 0.58);
+        ctx.lineTo(face.x + Math.cos(a1) * openRx, openCy + Math.sin(a1) * openRy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Sleeve (or trouser leg) over a plush arm: main colour from the shoulder, cuff before the paw. */
+  private drawFestiveSleeve2D(ctx: CanvasRenderingContext2D, sx: number, sy: number, px: number, py: number): void {
+    const o = this.festiveOutfit;
+    if (!o) return;
+    const dx = px - sx;
+    const dy = py - sy;
+    const len = Math.hypot(dx, dy);
+    if (len < 16) return;
+    const ux = dx / len;
+    const uy = dy / len;
+    const nx = -uy;
+    const ny = ux;
+    const end = Math.max(8, len - 15);
+    const cuffStart = end * 0.74;
+    const rS = 15.6;
+    const rE = 12.2;
+    const quad = (d0: number, r0: number, d1: number, r1: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(sx + ux * d0 + nx * r0, sy + uy * d0 + ny * r0);
+      ctx.lineTo(sx + ux * d1 + nx * r1, sy + uy * d1 + ny * r1);
+      ctx.lineTo(sx + ux * d1 - nx * r1, sy + uy * d1 - ny * r1);
+      ctx.lineTo(sx + ux * d0 - nx * r0, sy + uy * d0 - ny * r0);
+      ctx.closePath();
+      ctx.fill();
+    };
+    const rAt = (d: number) => rS + ((rE - rS) * d) / end;
+    ctx.save();
+    ctx.fillStyle = o.main;
+    ctx.beginPath();
+    ctx.arc(sx, sy, rS, 0, Math.PI * 2);
+    ctx.fill();
+    quad(0, rS, end, rE, o.main);
+    if (o.style === 1) {
+      quad(end - 5, rAt(end - 5), end - 2, rAt(end - 2), o.trim);
+    } else {
+      quad(cuffStart, rAt(cuffStart) + 1, end, rE + 1, o.trim);
+    }
+    ctx.restore();
+  }
+
+  /** Watch-together mode: the desk is put away and the cat lifts a TV overhead with both paws. */
+  public setWatchTvActive(active: boolean): void {
+    const next = Boolean(active);
+    if (next === this.watchTvActive) return;
+    this.watchTvActive = next;
+    this.wakeAction();
+  }
+
+  /** Dance mode: the cat stands up, puts the desk away and dances through a few moves. */
+  public setDanceActive(active: boolean, style = 0): void {
+    const next = Boolean(active);
+    const nextStyle = normalizeDanceStyle(style);
+    if (next === this.danceActive && (!next || nextStyle === this.danceStyle)) return;
+    if (next && (!this.danceActive || nextStyle !== this.danceStyle)) {
+      // Every routine starts from its first move
+      this.danceStyle = nextStyle;
+      this.danceStartMs = performance.now();
+      this.danceMoveOffset = 0;
+    }
+    this.danceActive = next;
+    this.wakeAction();
+  }
+
+  /** Basketball prop for the dance routines that use one. */
+  private drawDanceBall2D(ctx: CanvasRenderingContext2D): void {
+    if (this.danceAmt < 0.25) return;
+    const beat = this.danceBeat();
+    const move = danceMoveIndex(this.danceStyle, beat, this.danceMoveOffset);
+    const floorLocal = -(12 + WATCH_STAND_DROP) / DANCE_PX_Y;
+    if (!danceBall(this.danceStyle, move, beat, floorLocal, this.danceTmp)) return;
+    const x = this.catCenterX + this.danceTmp.x * DANCE_PX_X;
+    const y = this.catBaseY - this.danceTmp.y * DANCE_PX_Y;
+    const r = DANCE_BALL_RADIUS * DANCE_PX_X * Math.min(1, (this.danceAmt - 0.25) / 0.5);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#f07a1c';
+    ctx.fill();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255, 190, 110, 0.55)';
+    ctx.beginPath();
+    ctx.arc(-r * 0.3, -r * 0.35, r * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#2a1608';
+    ctx.lineWidth = Math.max(1.2, r * 0.1);
+    ctx.beginPath();
+    ctx.moveTo(-r, 0);
+    ctx.lineTo(r, 0);
+    ctx.moveTo(0, -r);
+    ctx.lineTo(0, r);
+    ctx.moveTo(-r * 0.62, -r);
+    ctx.quadraticCurveTo(-r * 0.1, 0, -r * 0.62, r);
+    ctx.moveTo(r * 0.62, -r);
+    ctx.quadraticCurveTo(r * 0.1, 0, r * 0.62, r);
+    ctx.stroke();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = '#2a1608';
+    ctx.lineWidth = Math.max(1.2, r * 0.1);
+    ctx.stroke();
+  }
+
+  /** Skip to the next dance move (e.g. when the cat is tapped mid-dance). */
+  public nextDanceMove(): void {
+    this.danceMoveOffset = (this.danceMoveOffset + 1) % 3;
+  }
+
+  /** Two beats a second since the dance started. */
+  private danceBeat(): number {
+    return (performance.now() - this.danceStartMs) / 500;
+  }
+
+  /**
+   * Bottom-centre of the TV frame, just above the ears. Fixed to the layout (not to the head or body),
+   * so the TV stays rock-steady while the cat breathes, sways and reacts underneath it.
+   */
+  private getWatchTv2DAnchor(): { cx: number; cy: number; w: number; h: number } {
+    return {
+      cx: this.catCenterX,
+      cy: this.catBaseY - 250,
+      w: 484,
+      h: 258,
+    };
+  }
+
+  private drawWatchTv2D(ctx: CanvasRenderingContext2D, peekP: number): void {
+    const a = this.getWatchTv2DAnchor();
+    const t = this.elapsed;
+    ctx.save();
+    if (peekP > 0.01) {
+      ctx.globalAlpha = Math.max(0, 1 - peekP * 1.35);
+    }
+    ctx.translate(a.cx, a.cy);
+    const w = a.w;
+    const h = a.h;
+    // Two little splayed feet the paws hold on to
+    ctx.fillStyle = '#3a3f4a';
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 100, 7);
+      ctx.rotate(side * 0.24);
+      this.roundRect(ctx, -19, -4.5, 38, 9, 3);
+      ctx.fill();
+      ctx.restore();
+    }
+    // Frame
+    ctx.fillStyle = '#3a3f4a';
+    this.roundRect(ctx, -w / 2, -h, w, h, 7);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#191c24';
+    ctx.stroke();
+    ctx.fillStyle = '#7a8292';
+    this.roundRect(ctx, -11, -5.2, 22, 2.6, 1.3);
+    ctx.fill();
+    // Screen
+    const sw = w - 16;
+    const sh = h - 18;
+    ctx.save();
+    ctx.translate(0, -h / 2 - 1);
+    this.roundRect(ctx, -sw / 2, -sh / 2, sw, sh, 3);
+    ctx.clip();
+    // See-through opening: a video window parked behind the pet shows inside the frame
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-sw / 2, -sh / 2, sw, sh);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.restore();
+    // Comic "ta-da!" dashes flanking the cat
+    const pulse = 0.82 + 0.18 * Math.sin(t * 6.5);
+    ctx.fillStyle = '#ffd53d';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = 2.4;
+    for (const side of [-1, 1]) {
+      for (const [x, y, rot, len] of [
+        [126, 108, 0.62, 28],
+        [136, 138, 0.22, 26],
+      ]) {
+        ctx.save();
+        ctx.translate(side * x, y);
+        ctx.rotate(-side * rot);
+        this.roundRect(ctx, (-len * pulse) / 2, -4.5, len * pulse, 9, 3);
+        ctx.stroke();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
   public setGamepadActive(active: boolean): void {
     const next = Boolean(active);
     if (next !== this.gamepadActive) {
@@ -2170,6 +2746,16 @@ export class KuroCatEngine {
   private mouseVisible = true;
   private tabletActive = false;
   private gamepadActive = false;
+  private watchTvActive = false;
+  private watchAmt = 0;
+  private tvAmt = 0;
+  private danceActive = false;
+  private danceAmt = 0;
+  private danceStartMs = 0;
+  private danceMoveOffset = 0;
+  private danceStyle: DanceStyle = 0;
+  private readonly danceTmp = { x: 0, y: 0, z: 0 };
+  private festiveOutfit: FestiveOutfitSpec | null = null;
   private fishing2dHook: Fishing2DHook | null = null;
   private fishing2dPose: Fishing2DPose | null = null;
   private gpTarget: GamepadInputState = { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0 };
@@ -2238,6 +2824,7 @@ export class KuroCatEngine {
   private cursorRelY = 0.5;
   private hasPointerPosition = false;
   private cursorOverCat = false;
+  private gazeOverride: { x: number; y: number } | null = null;
   private eyeLookX = 0;
   private eyeLookY = 0;
   private faceTurnX = 0;
@@ -2421,6 +3008,11 @@ export class KuroCatEngine {
 
   public setFpsCap(cap: number): void {
     this.fpsCap = cap === 30 ? 30 : cap === 60 ? 60 : 0;
+  }
+
+  /** Point the eyes somewhere specific (x: -1 left .. 1 right, y: -1 up .. 1 down); null hands them back to the cursor. */
+  public setGazeOverride(x: number | null, y = 0): void {
+    this.gazeOverride = x === null ? null : { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) };
   }
 
   public setEyeGazeMode(mode: 'screen' | 'window'): void {
@@ -4565,6 +5157,8 @@ export class KuroCatEngine {
     const idleMs = now - this.lastInputAt;
     const blockingSleep =
       this.agentThinking ||
+      this.watchTvActive ||
+      this.danceActive ||
       scruffWanted ||
       dizzyActive ||
       peekWanted ||
@@ -4574,6 +5168,10 @@ export class KuroCatEngine {
       this.petEnergy >= 0.15 ||
       (this.pad.enabled && this.pad.points.length > 0) ||
       (this.idleAct !== null && ['doze', 'yawn', 'stretch', 'groom', 'knead'].includes(this.idleAct.kind));
+    if (this.asleep && (this.watchTvActive || this.danceActive)) {
+      // Asked to dance or hold the TV while napping: wake up for it
+      this.asleep = false;
+    }
     if (isCatMode && !this.privacyMode && !this.asleep && !blockingSleep && idleMs > sleepAfterMs) {
       this.asleep = true;
       this.isCross = false;
@@ -5357,6 +5955,11 @@ export class KuroCatEngine {
       targetGazeX = targetGazeX * (1 - w) + thinkGx * w;
       targetGazeY = targetGazeY * (1 - w) + thinkGy * w;
     }
+    if (this.gazeOverride) {
+      // A play scene is steering the eyes (e.g. watching the fish it chases)
+      targetGazeX = this.gazeOverride.x;
+      targetGazeY = this.gazeOverride.y;
+    }
     this.eyeLookX = Math.max(-1.05, Math.min(1.05, this.eyeXSpring.step(targetGazeX, dt)));
     this.eyeLookY = Math.max(-1.05, Math.min(1.05, this.eyeYSpring.step(targetGazeY, dt)));
 
@@ -5577,6 +6180,28 @@ export class KuroCatEngine {
         }
       }
     } else if (
+      this.watchTvActive &&
+      !this.isAnimeSprite2DBreed() &&
+      !this.privacyMode &&
+      !this.asleep
+    ) {
+      // Both paws reach straight up to grip the two feet of the overhead TV
+      paw.mode = 'gamepad';
+      const a = this.getWatchTv2DAnchor();
+      paw.target = { x: a.cx + sideSign * 100, y: a.cy + 12 };
+    } else if (
+      this.danceActive &&
+      !this.isAnimeSprite2DBreed() &&
+      !this.privacyMode &&
+      !this.asleep
+    ) {
+      paw.mode = 'gamepad';
+      const beat = this.danceBeat();
+      const move = danceMoveIndex(this.danceStyle, beat, this.danceMoveOffset);
+      // Same choreography as the 3D cat, scaled from its local units to pixels
+      const p = dancePaw(this.danceStyle, move, beat, sideSign, this.danceTmp);
+      paw.target = { x: this.catCenterX + p.x * DANCE_PX_X, y: this.catBaseY - p.y * DANCE_PX_Y };
+    } else if (
       this.gamepadActive &&
       !this.isAnimeSprite2DBreed() &&
       !this.privacyMode &&
@@ -5785,6 +6410,16 @@ export class KuroCatEngine {
     }
 
     ctx.save();
+    // Ease the watch-together reframing (applied inside getViewportTransform)
+    const standing = this.watchTvActive || this.danceActive;
+    this.watchAmt += ((standing ? 1 : 0) - this.watchAmt) * 0.16;
+    if (this.watchAmt < 0.004 && !standing) this.watchAmt = 0;
+    this.tvAmt += ((this.watchTvActive ? 1 : 0) - this.tvAmt) * 0.16;
+    if (this.tvAmt < 0.004 && !this.watchTvActive) this.tvAmt = 0;
+    this.danceAmt += ((this.danceActive ? 1 : 0) - this.danceAmt) * 0.14;
+    // A dancing or TV-holding cat counts as active, so it never dozes off mid-pose
+    if (standing) this.lastActionAt = Math.max(this.lastActionAt, performance.now());
+    if (this.danceAmt < 0.004 && !this.danceActive) this.danceAmt = 0;
     const { offsetX, offsetY, uniformScale } = this.getViewportTransform();
     ctx.translate(offsetX, offsetY);
     ctx.scale(uniformScale, uniformScale);
@@ -5877,7 +6512,11 @@ export class KuroCatEngine {
       ctx.restore();
 
       // Layer 2: Mini mouse & mechanical keyboard (slide & fade cleanly away in Edge Peek Mode)
-      if (peekP < 0.78) {
+      if (peekP < 0.78 && this.watchTvActive) {
+        this.drawWatchTv2D(ctx, peekP);
+      } else if (peekP < 0.78 && this.danceActive) {
+        // Desk is put away while dancing
+      } else if (peekP < 0.78) {
         ctx.save();
         if (peekP > 0.01) {
           ctx.globalAlpha = Math.max(0, 1 - peekP * 1.35);
@@ -6040,7 +6679,11 @@ export class KuroCatEngine {
 
       // Layer 2: KuroCat's real 2D mechanical keyboard, mouse/tablet or gamepad
       if (peekP < 0.78 && this.plazaSprite2d.shouldShowKeyboard()) {
-        if (this.gamepadActive) {
+        if (this.watchTvActive) {
+          this.drawWatchTv2D(ctx, peekP);
+        } else if (this.danceActive) {
+          // Desk is put away while dancing
+        } else if (this.gamepadActive) {
           this.drawGamepad2D(ctx, peekP);
         } else {
           ctx.save();
@@ -6077,7 +6720,7 @@ export class KuroCatEngine {
       }
 
       // Layer 4: Keycap bubbles & mouse click badges
-      if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && peekP < 0.4) {
+      if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && !this.watchTvActive && !this.danceActive && peekP < 0.4) {
         this.drawKeyBubbles(ctx);
         this.drawMouseBadges(ctx);
       }
@@ -6130,7 +6773,9 @@ export class KuroCatEngine {
       };
       this.fishing2dHook.drawBackground(fishingRc);
     } else if (peekP < 0.78) {
-      if (this.gamepadActive) {
+      if (this.watchTvActive || this.danceActive) {
+        // Desk is put away; the overhead TV is drawn just under the paws (Layer 4)
+      } else if (this.gamepadActive) {
         this.drawGamepad2D(ctx, peekP);
       } else {
         ctx.save();
@@ -6166,11 +6811,42 @@ export class KuroCatEngine {
       ctx.save();
       if (peekP > 0.02 && !fishingRc) ctx.globalAlpha = Math.max(0, 1 - peekP * 1.9);
       this.drawTail(ctx);
+      if (this.watchAmt > 0.02 && !fishingRc && peekP < 0.3) {
+        // Standing up to lift the TV: two splayed hind legs reach down from under the body
+        const wa = this.watchAmt * this.watchAmt * (3 - 2 * this.watchAmt);
+        const hip = this.spinePoint(1.0, 0);
+        for (const side of ['left', 'right'] as const) {
+          const sg = side === 'left' ? -1 : 1;
+          this.drawPlumpCatArm(
+            ctx,
+            side,
+            hip.x + sg * 24,
+            hip.y - 14,
+            hip.x +
+              sg *
+                (24 +
+                  30 * wa +
+                  10 * this.danceAmt * danceBody(this.danceStyle, danceMoveIndex(this.danceStyle, this.danceBeat(), this.danceMoveOffset), this.danceBeat()).knee),
+            // Dance steps: the feet take turns lifting on the beat
+            hip.y +
+              6 +
+              WATCH_STAND_DROP * wa -
+              12 *
+                danceBody(this.danceStyle, 0, this.danceBeat()).step *
+                Math.max(0, this.danceAmt * Math.sin(Math.PI * this.danceBeat()) * sg),
+            0.3,
+            false,
+          );
+        }
+      }
       ctx.restore();
     }
 
     // Layer 3: Exact measured spine-deformable cat silhouette (ears, cheeks, neck, pear belly, grounded hind feet, eyes & tiny whiskers)
     this.drawCatBody(ctx, breath, purrShift);
+    if (this.festiveOutfit && peekP < 0.3) {
+      this.drawFestiveOutfit2D(ctx, breath, purrShift);
+    }
 
     // Helper for 2D Cat Collar Name Tag:
     // Normally drawn AFTER front arms so mouse-reaching/typing shoulder caps never bite into the fish tag;
@@ -6204,11 +6880,17 @@ export class KuroCatEngine {
         drawCollarNameTag();
       }
       // Layer 4: True-scale velvety cat paws (tapered idle legs / Plan A gamepad paws / edge-gripping peek paws / poking / grooming / hugging Churu treat / covering eyes in privacy mode!)
-      if (!fishingRc && !this.gamepadActive && this.tabletActive && peekP < 0.78) {
+      if (!fishingRc && !this.gamepadActive && !this.watchTvActive && !this.danceActive && this.tabletActive && peekP < 0.78) {
         this.drawTabletStylus(ctx, peekP);
       }
       if (!fishingRc && this.treatPopScale > 0.01 && peekP < 0.35) {
         this.drawTreatStick2D(ctx);
+      }
+      if (!fishingRc && this.danceActive && peekP < 0.3) {
+        this.drawDanceBall2D(ctx);
+      }
+      if (!fishingRc && this.watchTvActive && peekP < 0.78) {
+        this.drawWatchTv2D(ctx, peekP);
       }
       this.drawPaw(ctx, this.leftPaw, breath);
       this.drawPaw(ctx, this.rightPaw, breath);
@@ -6250,7 +6932,7 @@ export class KuroCatEngine {
     }
 
     // Layer 5: Organic bouncing 3D keycap bubbles & crisp mouse click badges (hidden while peeking, fishing, or holding gamepad)
-    if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && !fishingRc && peekP < 0.4) {
+    if (this.showKeyBubbles && !this.privacyMode && !this.gamepadActive && !this.watchTvActive && !this.danceActive && !fishingRc && peekP < 0.4) {
       this.drawKeyBubbles(ctx);
       this.drawMouseBadges(ctx);
     }
@@ -10068,6 +10750,23 @@ export class KuroCatEngine {
    * True-scale plush velvety cat arm & chubby rounded paw ball (1:1 match to reference photo & 8.3s / 13.2s / 31.0s!)
    */
   private drawPlumpCatArm(
+    ctx: CanvasRenderingContext2D,
+    side: 'left' | 'right',
+    sx: number,
+    sy: number,
+    px: number,
+    py: number,
+    squash: number,
+    withCrease: boolean,
+    isSmear = false,
+  ): void {
+    this.drawPlumpCatArmFur(ctx, side, sx, sy, px, py, squash, withCrease, isSmear);
+    if (this.festiveOutfit && !isSmear && this.peekAmount < 0.3) {
+      this.drawFestiveSleeve2D(ctx, sx, sy, px, py);
+    }
+  }
+
+  private drawPlumpCatArmFur(
     ctx: CanvasRenderingContext2D,
     side: 'left' | 'right',
     sx: number,

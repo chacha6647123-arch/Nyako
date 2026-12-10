@@ -12,6 +12,9 @@ import {
   resolveAdoptCode,
 } from './wardrobeCodec';
 import { renderPlazaAccessorySvg } from './wardrobeThumbSvgs';
+import { onLocaleLoaded, t } from './i18n';
+import { FESTIVE_OUTFITS, renderFestiveOutfitSvg } from './festiveOutfits';
+import { getFestiveOutfitSetting, toggleFestiveOutfitSetting } from './menuPlay';
 import {
   cloneWardrobeData,
   createEmptyLoadout,
@@ -46,7 +49,154 @@ const ACCESSORY_DEFAULTS: Record<string, AccessoryDefaultMeta> = {
   'round-glasses': { name: '学霸金丝圆框眼镜', recolorable: false, defaultColor: '#e6be5a', defaultAccent: '#9fdcff' },
   'heart-blush': { name: '星光爱心腮红贴', recolorable: false, defaultColor: '#ff7fa8', defaultAccent: '#ffe27a' },
   'red-bowtie': { name: '绅士丝绒蝴蝶领结', recolorable: true, defaultColor: '#d93b48', defaultAccent: '#f5c842' },
+  'big-bow': { name: '软萌大蝴蝶结', recolorable: true, defaultColor: '#ff7fa8', defaultAccent: '#ffd1e0' },
+  antlers: { name: '圣诞驯鹿角', recolorable: true, defaultColor: '#a9713f', defaultAccent: '#e0453a' },
+  'fortune-cap': { name: '新年招财小帽', recolorable: true, defaultColor: '#d6322f', defaultAccent: '#f5c842' },
+  'knit-scarf': { name: '暖暖毛线围巾', recolorable: true, defaultColor: '#e8604c', defaultAccent: '#fff3d6' },
+  'xmas-outfit': { name: '圣诞小斗篷', recolorable: true, defaultColor: '#d6322f', defaultAccent: '#ffffff' },
+  'newyear-outfit': { name: '新年唐装小褂', recolorable: true, defaultColor: '#cf2b2b', defaultAccent: '#f5c842' },
 };
+
+/** Built-in accessories and outfits offered directly in the "Gear & accessories" card, no import needed. */
+const BUILTIN_PICKER_ROWS: ReadonlyArray<{ slot: AccessorySlot; labelKey: string; ids: readonly string[] }> = [
+  {
+    slot: 'neck',
+    labelKey: 'acc.row_wear',
+    ids: ['xmas-outfit', 'newyear-outfit', 'knit-scarf', 'red-bowtie'],
+  },
+  {
+    slot: 'headTop',
+    labelKey: 'acc.row_head',
+    ids: [
+      'antlers',
+      'fortune-cap',
+      'big-bow',
+      'witch-hat',
+      'beret',
+      'straw-hat',
+      'chef-hat',
+      'bucket-hat',
+      'fish-clip',
+      'sprout',
+      'halo',
+    ],
+  },
+  { slot: 'face', labelKey: 'acc.row_face', ids: ['round-glasses', 'pixel-shades', 'heart-blush'] },
+];
+
+const builtinPickerEl = document.getElementById('builtin-acc-picker');
+
+function builtinPickerItem(slot: AccessorySlot, id: string): WardrobeImportedAccessory {
+  const def = ACCESSORY_DEFAULTS[id];
+  return {
+    id: `builtin:${id}`,
+    slot,
+    accessoryId: id,
+    name: t(`acc.${id}`),
+    color: def?.defaultColor ?? null,
+    accent: def?.defaultAccent ?? null,
+    hasCustomImage: false,
+    importedAt: 0,
+  };
+}
+
+/** One labelled, sideways-scrolling strip of icon chips. */
+function buildPickerRow(
+  labelKey: string,
+  chips: ReadonlyArray<{ id: string; title: string; svg: string; worn: boolean; onPick: () => void }>,
+): HTMLElement {
+  const rowEl = document.createElement('div');
+  rowEl.className = 'acc-picker-row';
+  const label = document.createElement('span');
+  label.className = 'setting-label';
+  label.textContent = t(labelKey);
+  const strip = document.createElement('div');
+  strip.className = 'acc-picker-chips';
+  strip.dataset.pickerRow = labelKey;
+  strip.setAttribute('role', 'group');
+  strip.setAttribute('aria-label', t(labelKey));
+  for (const chip of chips) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `acc-picker-chip${chip.worn ? ' active' : ''}`;
+    btn.title = chip.title;
+    btn.setAttribute('aria-label', chip.title);
+    btn.setAttribute('aria-pressed', chip.worn ? 'true' : 'false');
+    btn.dataset.builtinAcc = chip.id;
+    btn.innerHTML = chip.svg;
+    btn.addEventListener('click', chip.onPick);
+    strip.appendChild(btn);
+  }
+  // A plain mouse wheel scrolls the strip sideways
+  strip.addEventListener(
+    'wheel',
+    (e) => {
+      if (strip.scrollWidth <= strip.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const before = strip.scrollLeft;
+      strip.scrollLeft += e.deltaY;
+      if (strip.scrollLeft !== before) e.preventDefault();
+    },
+    { passive: false },
+  );
+  rowEl.append(label, strip);
+  return rowEl;
+}
+
+function renderBuiltinPicker(): void {
+  if (!builtinPickerEl) return;
+  const breed = host?.getCatBreed();
+  const active = wardrobe.activeAccessories || createEmptyLoadout();
+  // Rebuilding resets each strip's scroll position, so carry it over
+  const scrolls = new Map<string, number>();
+  builtinPickerEl.querySelectorAll<HTMLElement>('[data-picker-row]').forEach((el) => {
+    scrolls.set(el.dataset.pickerRow || '', el.scrollLeft);
+  });
+  builtinPickerEl.textContent = '';
+  let anyRow = false;
+  if (isPlazaAccessorySlotSupportedForBreed(breed, 'neck')) {
+    anyRow = true;
+    const worn = getFestiveOutfitSetting();
+    builtinPickerEl.appendChild(
+      buildPickerRow(
+        'acc.row_outfit',
+        FESTIVE_OUTFITS.map((o) => ({
+          id: `outfit:${o.id}`,
+          title: t(`acc.outfit_${o.id}`),
+          svg: renderFestiveOutfitSvg(o.id),
+          worn: worn === o.id,
+          onPick: () => {
+            toggleFestiveOutfitSetting(o.id);
+            renderBuiltinPicker();
+          },
+        })),
+      ),
+    );
+  }
+  for (const row of BUILTIN_PICKER_ROWS) {
+    if (!isPlazaAccessorySlotSupportedForBreed(breed, row.slot)) continue;
+    anyRow = true;
+    const wornId = row.slot === 'headTop' ? active.headTop : row.slot === 'face' ? active.face : active.neck;
+    builtinPickerEl.appendChild(
+      buildPickerRow(
+        row.labelKey,
+        row.ids.map((id) => {
+          const def = ACCESSORY_DEFAULTS[id];
+          return {
+            id,
+            title: t(`acc.${id}`),
+            svg: renderPlazaAccessorySvg(id, def?.defaultColor, def?.defaultAccent),
+            worn: wornId === id,
+            onPick: () => void toggleImportedAccessory(builtinPickerItem(row.slot, id)),
+          };
+        }),
+      ),
+    );
+  }
+  builtinPickerEl.querySelectorAll<HTMLElement>('[data-picker-row]').forEach((el) => {
+    el.scrollLeft = scrolls.get(el.dataset.pickerRow || '') ?? 0;
+  });
+  builtinPickerEl.classList.toggle('hidden', !anyRow);
+}
 
 const SLOT_LABELS: Record<AccessoryTabSlot, string> = {
   headTop: '头顶',
@@ -1045,10 +1195,12 @@ export function setInlineWardrobeState(next: WardrobeState | null | undefined): 
 export function syncInlineWardrobe(): void {
   renderImportedSkins();
   renderInlineAccessories();
+  renderBuiltinPicker();
 }
 
 export function initInlineWardrobe(h: InlineWardrobeHost): void {
   host = h;
+  onLocaleLoaded(() => renderBuiltinPicker());
 
   btnSkinToggleEl?.addEventListener('click', (e) => {
     e.stopPropagation();

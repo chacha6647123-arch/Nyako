@@ -1,3 +1,5 @@
+import { DANCE_BALL_RADIUS, danceBall, danceBody, danceMoveIndex, dancePaw, normalizeDanceStyle, type DanceStyle } from './danceMoves';
+import { getFestiveOutfit, type FestiveOutfitSpec } from './festiveOutfits';
 import * as THREE from 'three';
 import {
   isNonCatBreedId,
@@ -1398,6 +1400,13 @@ function createResilientWebGLRenderer(canvas: HTMLCanvasElement): THREE.WebGLRen
  * Sculpted directly from KuroCat's iconic continuous BODY_SLICES mochi-pear silhouette
  * (NO KeyCat white sticker rim, NO bobblehead neck seam, NO tall KeyCat ears, NO wired mouse).
  */
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+/** All-fours pose: how far the body slides back / lifts, and where the feet tread (fore-aft from the hips). */
+const QUAD_BACK = 0.72;
+const QUAD_LIFT = 0.27;
+const QUAD_FRONT_Z = 1.02;
+const QUAD_HIND_Z = 0.18;
+
 export class KuroCatEngine3D {
   public showKeyBubbles = true;
   public privacyMode = false;
@@ -1461,6 +1470,9 @@ export class KuroCatEngine3D {
   private readonly yowlFangsGroup = new THREE.Group();
   private noseRimMesh!: THREE.Mesh;
   private earsHidden = false;
+  /** A wide hat is worn: the ears fold away under it instead of poking through the brim. */
+  private earsTucked = false;
+  private gazeOverride: { x: number; y: number } | null = null;
   private readonly lickTongueMesh!: THREE.Mesh;
   private readonly catShadow!: THREE.Mesh;
   private readonly hindPaws: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number }> = [];
@@ -1914,6 +1926,42 @@ export class KuroCatEngine3D {
   private knittingMaxSessionSec = KNITTING_MAX_SESSION_SECONDS;
   private knittingLastEmitMs = 0;
   private knitAmt = 0;
+  // Watch-together mode: desk put away, the cat lifts a TV overhead with both paws
+  private watchTvActive = false;
+  private festiveOutfitId: string | null = null;
+  private hoodDecor: THREE.Group | null = null;
+  /** Collar part of the hoodie: rides on the shoulders so it never parts from the jacket when the head moves. */
+  private hoodYoke: THREE.Group | null = null;
+  /** Tall hood toppers (fin, spikes, long ears): tucked away while a TV is held overhead. */
+  private hoodToppers: THREE.Object3D[] = [];
+  private watchAmt = 0;
+  /** How much of the standing pose is the TV lift (the rest is dancing). */
+  private tvAmt = 0;
+  // Dance mode: same standing pose as watch-together, but the paws and hips move to the beat
+  private danceActive = false;
+  private danceAmt = 0;
+  private danceClock = 0;
+  private danceMoveOffset = 0;
+  private danceSway = 0;
+  private danceLean = 0;
+  private danceStep = 1;
+  private danceKnee = 0;
+  private danceCrouch = 0;
+  private danceSpin = 0;
+  private danceStride = 0;
+  private danceGallop = 0;
+  private quadShadow = false;
+  private danceRock = 0;
+  private dancePitch = 0;
+  private danceRunPhase = 0;
+  private danceStyle: DanceStyle = 0;
+  private danceBallMesh: THREE.Mesh | null = null;
+  private watchTv: THREE.Group | null = null;
+  private watchSparks: THREE.Mesh[] = [];
+  private watchLegs: Array<{ s: -1 | 1; limb: SimpleLimb3D; hip: THREE.Vector3; foot: THREE.Vector3 }> = [];
+  private watchStand = 0;
+  private readonly watchGripL = new THREE.Vector3();
+  private readonly watchGripR = new THREE.Vector3();
   private knitPhase = 0;
   private knitGlanceAmt = 0;
   private knitNextGlanceAt = 11.5;
@@ -3560,10 +3608,10 @@ export class KuroCatEngine3D {
       e.mesh.geometry = nextEarGeo;
       e.mesh.scale.set(1, 1, earMeshZScale);
       e.tilt = this.earBaseTilt;
-      e.group.visible = !hideEars;
+      e.group.visible = !hideEars && !this.earsTucked;
       e.mesh.visible = !hideEars;
       e.group.scale.set(this.earBaseScale, this.earBaseScale * 1.04, this.earBaseScale);
-      e.group.visible = !this.earsHidden;
+      e.group.visible = !this.earsHidden && !this.earsTucked;
     }
     for (const sh of this.earPlushShells) {
       sh.geometry = nextEarGeo;
@@ -3708,6 +3756,27 @@ export class KuroCatEngine3D {
     return smoothstep(0.18, BODY_H, y);
   }
 
+  /**
+   * Where one foot belongs while the cat goes on all fours, in the body's own (tipped-forward) frame.
+   * The path is worked out level with the floor: swing forward through the air, push back along the ground.
+   */
+  private quadFoot(front: boolean, sd: number, restY: number, out: THREE.Vector3): THREE.Vector3 {
+    const g = this.danceGallop;
+    // Walk: diagonal pairs move together. Gallop: front pair lands, then the hind pair.
+    const walkPh = front === sd > 0 ? 0 : Math.PI;
+    const gallopPh = front ? Math.PI + (sd > 0 ? 0.75 : 0.2) : sd > 0 ? 0.55 : 0;
+    const ph = this.danceRunPhase + mix(walkPh, gallopPh, g);
+    const stride = this.danceStride * (front ? 1.05 : 1);
+    const floor = -this.watchStand / Math.max(0.01, this.catRoot.scale.y) - QUAD_LIFT;
+    return out
+      .set(
+        sd * (front ? 0.2 : 0.24),
+        floor + restY + 0.6 * stride * Math.max(0, Math.cos(ph)),
+        (front ? QUAD_FRONT_Z : QUAD_HIND_Z) + stride * Math.sin(ph),
+      )
+      .applyAxisAngle(X_AXIS, -this.catRoot.rotation.x);
+  }
+
   private attachLocal(local: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
     const w = this.spineWeight(local.y);
     const swell =
@@ -3747,6 +3816,11 @@ export class KuroCatEngine3D {
       this.bend.z * wHead,
     );
     this.headMount.rotation.set(this.headRot.pitch, this.headRot.yaw, this.headRot.roll, 'YXZ');
+    if (this.hoodYoke) {
+      // The hoodie's collar stays with the shoulders and only gives a little with the head
+      this.hoodYoke.position.copy(this.headMount.position);
+      this.hoodYoke.rotation.set(this.headRot.pitch * 0.12, this.headRot.yaw * 0.2, this.headRot.roll * 0.12, 'YXZ');
+    }
 
     if (this.neckRuffMesh && this.neckRuffMesh.visible) {
       const ny = 1.20;
@@ -4178,6 +4252,9 @@ export class KuroCatEngine3D {
       this.fxList.some((fx) => fx.kind !== 'z') ||
       (this.sleepAmt > 0.02 && this.sleepAmt < 0.98) ||
       (this.knitAmt > 0.01 && this.knitAmt < 0.96) ||
+      this.watchTvActive ||
+      this.danceActive ||
+      this.watchAmt > 0.01 ||
       this.thinkAmt > 0.02 ||
       this.agentThinking ||
       this.elapsed < this.santaHatPopUntil ||
@@ -4722,6 +4799,17 @@ export class KuroCatEngine3D {
       arm.paw.visible = show;
     }
     if (!show) {
+      // Nothing of the standing pose may linger while the seated cat is swapped out
+      this.watchAmt = 0;
+      this.tvAmt = 0;
+      this.danceAmt = 0;
+      this.watchStand = 0;
+      if (this.watchTv) this.watchTv.visible = false;
+      if (this.danceBallMesh) this.danceBallMesh.visible = false;
+      for (const leg of this.watchLegs) {
+        leg.limb.fill.mesh.visible = false;
+        for (const c of leg.limb.caps) c.visible = false;
+      }
       this.angerSprite.visible = false;
       this.treatGroup.visible = false;
       for (const st of this.dizzyStars) st.visible = false;
@@ -5338,6 +5426,471 @@ export class KuroCatEngine3D {
       this.lastCamKey = '';
       this.wakeRendering();
     }
+  }
+
+  /** Point the eyes somewhere specific (x: -1 left .. 1 right, y: -1 up .. 1 down); null hands them back to the cursor. */
+  public setGazeOverride(x: number | null, y = 0): void {
+    this.gazeOverride = x === null ? null : { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
+    this.wake();
+  }
+
+  /** A wide hat covers the ears: tuck them away so they cannot poke through it. */
+  public setEarsTucked(tucked: boolean): void {
+    if (tucked === this.earsTucked) return;
+    this.earsTucked = tucked;
+    for (const e of this.ears) e.group.visible = !this.earsHidden && !tucked;
+    this.wake();
+  }
+
+  /** A cape is worn over the outfit: hide the outfit's own collar so it cannot poke through. */
+  public setOutfitCollarHidden(hidden: boolean): void {
+    this.furSystem.setOutfitCollarHidden(hidden);
+    this.wake();
+  }
+
+  /** Full-body festive outfit painted onto the fur (null / unknown id takes it off). */
+  public setFestiveOutfit(id: string | null): void {
+    const next = getFestiveOutfit(id)?.id ?? null;
+    if (next === this.festiveOutfitId) return;
+    this.festiveOutfitId = next;
+    const spec = getFestiveOutfit(next);
+    this.furSystem.setOutfit(spec);
+    this.rebuildHoodDecor(spec);
+    this.wake();
+  }
+
+  /**
+   * The hood of an animal hoodie: a loose shell around the whole head (ears and headset
+   * stay inside), open at the face, carrying the animal's eyes, ears, fin or spikes.
+   */
+  private rebuildHoodDecor(spec: FestiveOutfitSpec | null): void {
+    for (const old of [this.hoodDecor, this.hoodYoke]) {
+      if (!old) continue;
+      old.removeFromParent();
+      old.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.geometry.dispose();
+          (m.material as THREE.Material).dispose();
+        }
+      });
+    }
+    this.hoodDecor = null;
+    this.hoodYoke = null;
+    this.hoodToppers = [];
+    if (!spec || !spec.hood) return;
+    const g = new THREE.Group();
+    const mat = (hex: string, side: THREE.Side = THREE.FrontSide) => {
+      const m = createHeadsetMaterial(hex, 0.06, 0.16, '#ffffff');
+      m.side = side;
+      return m;
+    };
+    // Shell in head-local units: an ellipsoid over the head whose lower half narrows into the
+    // collar and runs down inside the shoulders, so hood and jacket read as one garment
+    const RX = 0.96;
+    const RY = 0.8;
+    const RZ = 0.84;
+    const CY = 0.06;
+    const CZ = -0.06;
+    const END_Y = -0.92;
+    const END_R = 0.5;
+    /** Horizontal scale of the shell at height y below the widest line. */
+    const taper = (y: number): number => {
+      if (y >= CY) return 1;
+      const t = Math.min(1, (CY - y) / (CY - END_Y));
+      return 1 - (1 - END_R) * Math.pow(t, 1.5);
+    };
+    /** The front and back close in further than the sides so the collar hugs the chest. */
+    const taperZ = (y: number): number => {
+      if (y >= CY) return 1;
+      const t = Math.min(1, (CY - y) / (CY - END_Y));
+      return taper(y) * (1 - 0.42 * Math.pow(t, 1.5));
+    };
+    // Face opening: an arch that narrows below the chin into the jacket's front opening
+    const OW = 0.8;
+    const OH = 0.5;
+    const OY = 0.06;
+    const NECK_Y = -0.4;
+    const NECK_W = 0.36;
+    const openHalf = (y: number): number => {
+      const t = Math.min(1, (OY - y) / (OY - NECK_Y));
+      const e = t * t * (3 - 2 * t);
+      return OW + (NECK_W - OW) * e;
+    };
+    /** Point on the front (or back) of the shell above head-local (x, y). */
+    const onShell = (x: number, y: number, back = false, lift = 0): THREE.Vector3 => {
+      const sg = back ? -1 : 1;
+      if (y >= CY) {
+        const u = x / RX;
+        const v = (y - CY) / RY;
+        const w = Math.sqrt(Math.max(0, 1 - u * u - v * v));
+        const n = new THREE.Vector3(u / RX, v / RY, (sg * w) / RZ).normalize();
+        return new THREE.Vector3(x, y, CZ + sg * w * RZ).addScaledVector(n, lift);
+      }
+      const r = taper(y);
+      const u = x / (RX * r);
+      const w = Math.sqrt(Math.max(0, 1 - u * u));
+      const n = new THREE.Vector3(u / RX, 0, (sg * w) / RZ).normalize();
+      return new THREE.Vector3(x, y, CZ + sg * w * RZ * (taperZ(y) / 1)).addScaledVector(n, lift);
+    };
+    const normalAt = (pt: THREE.Vector3): THREE.Vector3 =>
+      new THREE.Vector3(
+        pt.x / (RX * RX),
+        pt.y >= CY ? (pt.y - CY) / (RY * RY) : 0,
+        (pt.z - CZ) / (RZ * RZ),
+      ).normalize();
+
+    const sphere = new THREE.SphereGeometry(1, 96, 64);
+    const sp = sphere.attributes.position;
+    for (let i = 0; i < sp.count; i++) {
+      const ux = sp.getX(i);
+      const uy = sp.getY(i);
+      const uz = sp.getZ(i);
+      if (uy >= 0) {
+        sp.setXYZ(i, ux * RX, CY + uy * RY, CZ + uz * RZ);
+      } else {
+        const y = CY + uy * (CY - END_Y);
+        const h = Math.sqrt(Math.max(1e-6, 1 - uy * uy));
+        const pole = uy <= -0.999;
+        sp.setXYZ(i, pole ? 0 : (ux * taper(y) * RX) / h, y, CZ + (pole ? 0 : (uz * taperZ(y) * RZ) / h));
+      }
+    }
+    sphere.computeVertexNormals();
+    const srcIndex = sphere.index!;
+    // Below the collar seam the shell is jacket fabric, so hood and jacket join as one garment
+    const SEAM_Y = -0.3;
+    const kept: number[] = [];
+    const keptLow: number[] = [];
+    const keptTuck: number[] = [];
+    for (let i = 0; i < srcIndex.count; i += 3) {
+      const ia = srcIndex.getX(i);
+      const ib = srcIndex.getX(i + 1);
+      const ic = srcIndex.getX(i + 2);
+      const x = (sp.getX(ia) + sp.getX(ib) + sp.getX(ic)) / 3;
+      const y = (sp.getY(ia) + sp.getY(ib) + sp.getY(ic)) / 3;
+      const z = (sp.getZ(ia) + sp.getZ(ib) + sp.getZ(ic)) / 3;
+      if (z > CZ) {
+        const ex = x / OW;
+        const ey = (y - OY) / OH;
+        if (y >= OY ? ex * ex + ey * ey < 1 : Math.abs(x) < openHalf(y)) continue;
+      }
+      // The hood's lower edge tucks inside the slightly wider collar (and stays back from the
+      // front opening there), so turning or nodding the head never opens a gap between them
+      // That tucked strip is jacket-coloured, so even where it shows it reads as jacket
+      if (y >= SEAM_Y) kept.push(ia, ib, ic);
+      else if (y > SEAM_Y - 0.24 && (z <= CZ || Math.abs(x) > openHalf(y) + 0.34)) keptTuck.push(ia, ib, ic);
+      if (y < SEAM_Y) keptLow.push(ia, ib, ic);
+    }
+    const yoke = sphere.clone();
+    yoke.setIndex(keptLow);
+    const yp = yoke.attributes.position;
+    for (let i = 0; i < yp.count; i++) {
+      yp.setX(i, yp.getX(i) * 1.07);
+      yp.setZ(i, CZ + (yp.getZ(i) - CZ) * 1.07);
+    }
+    const tuck = sphere.clone();
+    tuck.setIndex(keptTuck);
+    sphere.setIndex(kept);
+    const darker = (hex: string) => new THREE.Color(hex).multiplyScalar(0.72).getStyle();
+    g.add(new THREE.Mesh(sphere, mat(spec.hood)));
+    g.add(new THREE.Mesh(tuck, mat(spec.main, THREE.DoubleSide)));
+    // Lining seen through the opening
+    g.add(new THREE.Mesh(sphere.clone(), mat(darker(spec.hood), THREE.BackSide)));
+    const yokeGroup = new THREE.Group();
+    yokeGroup.add(new THREE.Mesh(yoke, mat(spec.main)));
+    yokeGroup.add(new THREE.Mesh(yoke.clone(), mat(darker(spec.main), THREE.BackSide)));
+    // Rolled collar edge along the top of the yoke
+    const roll: THREE.Vector3[] = [];
+    const rT = taper(SEAM_Y) * 1.07;
+    const rTz = taperZ(SEAM_Y) * 1.07;
+    const a0 = Math.asin(Math.min(1, openHalf(SEAM_Y) / (RX * rT)));
+    for (let i = 0; i <= 40; i++) {
+      const a = a0 + ((Math.PI * 2 - 2 * a0) * i) / 40;
+      roll.push(new THREE.Vector3(Math.sin(a) * RX * rT, SEAM_Y, CZ + Math.cos(a) * RZ * rTz));
+    }
+    const rollMat = mat(spec.main);
+    yokeGroup.add(
+      new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(roll, false, 'centripetal'), 120, 0.05, 10, false), rollMat),
+    );
+    for (const end of [roll[0], roll[roll.length - 1]]) {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), rollMat.clone());
+      cap.position.copy(end);
+      yokeGroup.add(cap);
+    }
+    yokeGroup.position.copy(this.headMount.position);
+    this.catRoot.add(yokeGroup);
+    this.hoodYoke = yokeGroup;
+
+    // Padded hem round the face, ending at the collar seam on both sides
+    const hem: THREE.Vector3[] = [];
+    for (let y = SEAM_Y; y < OY - 0.01; y += 0.09) hem.push(onShell(-openHalf(y), y));
+    for (let i = 0; i <= 20; i++) {
+      const a = Math.PI - (Math.PI * i) / 20;
+      hem.push(onShell(Math.cos(a) * OW, OY + Math.sin(a) * OH));
+    }
+    for (let y = OY - 0.09; y > SEAM_Y - 0.01; y -= 0.09) hem.push(onShell(openHalf(y), y));
+    const hemMat = mat(spec.teeth ? spec.trim : spec.hood);
+    const hemGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hem, false, 'centripetal'), 160, 0.055, 10, false);
+    g.add(new THREE.Mesh(hemGeo, hemMat));
+    for (const end of [hem[0], hem[hem.length - 1]]) {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), hemMat.clone());
+      cap.position.copy(end);
+      g.add(cap);
+    }
+
+    /** Place a mesh on the shell with its +Y pointing out along the surface normal. */
+    const stick = (mesh: THREE.Object3D, pt: THREE.Vector3, sink = 0): void => {
+      const n = normalAt(pt);
+      mesh.position.copy(pt).addScaledVector(n, -sink);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
+      g.add(mesh);
+    };
+    const dot = (hex: string, r: number, x: number, y: number, flat = 0.45): void => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat(hex));
+      m.scale.set(1, flat, 1);
+      stick(m, onShell(x, y));
+    };
+
+    if (spec.teeth) {
+      // Teeth hanging inside the top of the opening
+      for (let i = 0; i < 9; i++) {
+        const a = Math.PI * (0.14 + (0.72 * i) / 8);
+        const pt = onShell(Math.cos(a) * OW * 0.97, OY + Math.sin(a) * OH * 0.97);
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.15, 10), mat('#ffffff'));
+        tooth.position.set(pt.x - Math.cos(a) * 0.075, pt.y - Math.sin(a) * 0.085, pt.z - 0.03);
+        tooth.rotation.z = a + Math.PI / 2;
+        g.add(tooth);
+      }
+    }
+
+    if (spec.decor === 'fin') {
+      // Shark: dorsal fin swept back over the crown, beady eyes, two little side fins
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.5, 24), mat(spec.accent));
+      fin.scale.set(0.62, 1, 1.2);
+      fin.position.set(0, CY + RY + 0.14, CZ - 0.02);
+      fin.rotation.x = -0.38;
+      g.add(fin);
+      this.hoodToppers.push(fin);
+      for (const sd of [-1, 1] as const) {
+        dot('#1b1f2a', 0.055, sd * 0.4, 0.73, 0.6);
+        const side = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.3, 16), mat(spec.accent));
+        side.scale.set(1, 1, 0.45);
+        stick(side, onShell(sd * 0.86, 0.3, true), 0.05);
+      }
+    } else if (spec.decor === 'spikes') {
+      // Dino: a ridge of plates from the brow over the crown and down the back, eyes and nostrils
+      const ridge: Array<[number, boolean, number]> = [
+        [0.8, false, 1.0],
+        [0.86, true, 1.2],
+        [0.7, true, 1.15],
+        [0.42, true, 1.05],
+        [0.05, true, 0.95],
+        [-0.3, true, 0.85],
+      ];
+      for (const [y, back, size] of ridge) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.15 * size, 0.3 * size, 4), mat(spec.accent));
+        spike.scale.set(0.55, 1, 1);
+        const pt = onShell(0, Math.min(y, CY + RY - 0.002), back);
+        const n = normalAt(pt);
+        spike.position.copy(pt).addScaledVector(n, 0.09 * size);
+        spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
+        spike.rotateY(Math.PI / 4);
+        g.add(spike);
+        if (y > 0.3) this.hoodToppers.push(spike);
+      }
+      for (const sd of [-1, 1] as const) {
+        dot('#1b1f2a', 0.055, sd * 0.4, 0.74, 0.6);
+        dot('#4e7a3c', 0.024, sd * 0.09, 0.66, 0.5);
+      }
+    } else if (spec.decor === 'bunny-ears') {
+      // Bunny: tall ears, eyes, nose and blush
+      for (const sd of [-1, 1] as const) {
+        const ear = new THREE.Group();
+        const outer = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.34, 8, 18), mat(spec.hood));
+        outer.scale.set(1, 1, 0.5);
+        const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.26, 8, 14), mat(spec.accent));
+        inner.scale.set(1, 1, 0.4);
+        inner.position.z = 0.05;
+        ear.add(outer, inner);
+        ear.position.set(sd * 0.5, CY + RY + 0.04, CZ);
+        ear.rotation.z = -sd * 0.75;
+        g.add(ear);
+        this.hoodToppers.push(ear);
+        dot('#3a2a33', 0.04, sd * 0.2, 0.75, 0.6);
+        dot(spec.accent, 0.075, sd * 0.42, 0.68, 0.25);
+      }
+      dot(spec.accent, 0.035, 0, 0.69, 0.6);
+    } else if (spec.decor === 'panda') {
+      // Panda: round black ears, eye patches and a nose
+      for (const sd of [-1, 1] as const) {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 14), mat(spec.ear));
+        ear.scale.set(1, 1, 0.6);
+        ear.position.set(sd * 0.58, CY + RY * 0.84, CZ + 0.05);
+        g.add(ear);
+        const patch = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), mat(spec.ear));
+        patch.scale.set(0.75, 0.3, 1.1);
+        const pt = onShell(sd * 0.25, 0.75);
+        stick(patch, pt);
+        patch.rotateY(sd * 0.5);
+      }
+      dot(spec.ear, 0.04, 0, 0.67, 0.6);
+    }
+    this.headMount.add(g);
+    this.hoodDecor = g;
+  }
+
+  /** Watch-together mode: hide the desk and let the cat lift a TV overhead with both paws. */
+  public setWatchTvActive(active: boolean): void {
+    const next = Boolean(active);
+    if (next === this.watchTvActive) return;
+    this.watchTvActive = next;
+    if (next) this.ensureWatchTv();
+    this.wake();
+  }
+
+  /** Dance mode: the cat stands up, puts the desk away and dances through a few moves. */
+  public setDanceActive(active: boolean, style = 0): void {
+    const next = Boolean(active);
+    const nextStyle = normalizeDanceStyle(style);
+    if (next === this.danceActive && (!next || nextStyle === this.danceStyle)) return;
+    if (next && nextStyle !== this.danceStyle) {
+      // A different routine starts from its first move
+      this.danceStyle = nextStyle;
+      this.danceClock = 0;
+      this.danceMoveOffset = 0;
+    }
+    this.danceActive = next;
+    if (next) this.ensureWatchTv();
+    this.wake();
+  }
+
+  private ensureDanceBall(): THREE.Mesh {
+    if (this.danceBallMesh) return this.danceBallMesh;
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 128;
+    const c = canvas.getContext('2d');
+    if (c) {
+      const g = c.createLinearGradient(0, 0, 0, 128);
+      g.addColorStop(0, '#ff9a3d');
+      g.addColorStop(0.55, '#f07a1c');
+      g.addColorStop(1, '#c9590e');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 256, 128);
+      c.strokeStyle = '#2a1608';
+      c.lineWidth = 5;
+      // Seams: the equator, two meridians and the two curved side seams
+      c.beginPath();
+      c.moveTo(0, 64);
+      c.lineTo(256, 64);
+      for (const x of [0, 128, 256]) {
+        c.moveTo(x, 0);
+        c.lineTo(x, 128);
+      }
+      for (const x of [64, 192]) {
+        c.moveTo(x - 26, 0);
+        c.quadraticCurveTo(x + 26, 64, x - 26, 128);
+        c.moveTo(x + 26, 0);
+        c.quadraticCurveTo(x - 26, 64, x + 26, 128);
+      }
+      c.stroke();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const ball = new THREE.Mesh(
+      new THREE.SphereGeometry(DANCE_BALL_RADIUS, 28, 20),
+      new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }),
+    );
+    ball.visible = false;
+    this.scene.add(ball);
+    this.danceBallMesh = ball;
+    return ball;
+  }
+
+  /** Skip to the next dance move (e.g. when the cat is tapped mid-dance). */
+  public nextDanceMove(): void {
+    this.danceMoveOffset = (this.danceMoveOffset + 1) % 3;
+  }
+
+  private ensureWatchTv(): THREE.Group {
+    if (this.watchTv) return this.watchTv;
+    // Local origin = bottom-centre of the TV frame, so the paws can grip the two little feet below it
+    // The opening inside the frame is 16:9, like the videos it frames
+    const W = 3.59;
+    const H = 2.05;
+    const group = new THREE.Group();
+    const frameMat = new THREE.MeshBasicMaterial({ color: '#3a3f4a' });
+    const darkMat = new THREE.MeshBasicMaterial({ color: '#191c24' });
+    // The screen is a see-through opening: park a video window (e.g. browser picture-in-picture) behind
+    // the pet and it shows inside the frame, as if playing on the TV the cat is holding up
+    const B = 0.075;
+    const rim = 0.03;
+    for (const [x, y, w, h] of [
+      [0, H - B / 2, W, B],
+      [0, B / 2, W, B],
+      [-(W - B) / 2, H / 2, B, H],
+      [(W - B) / 2, H / 2, B, H],
+    ]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.07), frameMat);
+      bar.position.set(x, y, 0);
+      group.add(bar);
+    }
+    // Thin dark bezel just inside the frame
+    for (const [x, y, w, h] of [
+      [0, H - B - rim / 2, W - 2 * B, rim],
+      [0, B + rim / 2, W - 2 * B, rim],
+      [-(W / 2 - B - rim / 2), H / 2, rim, H - 2 * B],
+      [W / 2 - B - rim / 2, H / 2, rim, H - 2 * B],
+    ]) {
+      const edge = new THREE.Mesh(new THREE.PlaneGeometry(w, h), darkMat);
+      edge.position.set(x, y, 0.036);
+      group.add(edge);
+    }
+    const led = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.022), new THREE.MeshBasicMaterial({ color: '#7a8292' }));
+    led.position.set(0, 0.036, 0.04);
+    group.add(led);
+    for (const side of [-1, 1]) {
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.07, 0.16), frameMat);
+      foot.position.set(side * 0.74, -0.075, 0.02);
+      foot.rotation.z = side * 0.22;
+      group.add(foot);
+      const neck = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.06), frameMat);
+      neck.position.set(side * 0.70, -0.03, 0);
+      group.add(neck);
+    }
+    // Comic "ta-da!" dashes flanking the cat
+    const sparkMat = new THREE.MeshBasicMaterial({ color: '#ffd53d', toneMapped: false });
+    for (const side of [-1, 1]) {
+      for (const [x, y, rot, len] of [
+        [1.26, -0.86, 0.62, 0.26],
+        [1.36, -1.14, 0.22, 0.24],
+      ]) {
+        const spark = new THREE.Mesh(new THREE.BoxGeometry(len, 0.085, 0.02), sparkMat);
+        spark.position.set(side * x, y, 0.1);
+        spark.rotation.z = side * rot;
+        group.add(spark);
+        this.watchSparks.push(spark);
+      }
+    }
+    group.visible = false;
+    this.scene.add(group);
+    this.watchTv = group;
+    // Two hind legs that only exist while the cat stands up to lift the TV
+    for (const s of [-1, 1] as const) {
+      const limb = createCleanLimb(this.scene, {
+        segments: 12,
+        radial: 12,
+        fill: this.furSystem.createMaterial('ARM', s),
+        capGeoStart: this.capGeoStart,
+        capGeoEnd: this.capGeoEnd,
+        order: 2,
+        capStart: false,
+        capEnd: false,
+      });
+      limb.fill.mesh.visible = false;
+      this.watchLegs.push({ s, limb, hip: new THREE.Vector3(), foot: new THREE.Vector3() });
+    }
+    return group;
   }
 
   public setGamepadActive(active: boolean): void {
@@ -6272,7 +6825,7 @@ export class KuroCatEngine3D {
     this.sPitch.kick(0.75 * impulseScale);
     this.activeCustomAdapter?.onKeyDown?.(keyWorld, paw.side, false);
     this.nameTag3d.onTypingImpulse(paw.side);
-    if (this.showKeyBubbles) {
+    if (this.showKeyBubbles && !this.watchTvActive && !this.danceActive) {
       this.spawnKeyPopup(k.spec.id, bubble, paw.side);
     }
   }
@@ -6630,6 +7183,20 @@ export class KuroCatEngine3D {
       collar: this.collarId,
       style: this.renderStyle,
     };
+  }
+
+  /**
+   * Renders one frame and reads it back as a transparent PNG data URL (souvenir photo).
+   * WebGL clears the drawing buffer after compositing, so the read must follow the render synchronously.
+   */
+  public capturePngDataUrl(): string | null {
+    if (this.disposed || this.isContextLost()) return null;
+    try {
+      this.renderer.render(this.scene, this.camera);
+      return this.canvas.toDataURL('image/png');
+    } catch {
+      return null;
+    }
   }
 
   // ---- External 3D Fishing Mode Hook & Permanent 1% Golden Crown ----
@@ -7638,7 +8205,7 @@ export class KuroCatEngine3D {
     this.desk.setKeyDown(keyId, true);
     this.sSquash.kick(0.24 * impulseScale);
     this.activeCustomAdapter?.onKeyDown?.(this.desk.keyTopWorld(keyId, this.tmpV2), 1, true);
-    if (this.showKeyBubbles) {
+    if (this.showKeyBubbles && !this.watchTvActive && !this.danceActive) {
       this.spawnKeyPopup(keyId, bubbleLabel, 1);
     }
     window.setTimeout(() => {
@@ -7740,20 +8307,26 @@ export class KuroCatEngine3D {
     const layoutId = this.desk.getLayoutId();
     const tabletPad = this.desk.isTabletActive() ? 1 : 0;
     const padVisible = this.desk.pad.enabled && !this.desk.isTabletActive() && !this.desk.isGamepadActive();
-    const camKey = `${padVisible ? 1 : 0}|${effAz.toFixed(4)}|${el.toFixed(4)}|${layoutId}|${tabletPad}|${this.camera.aspect.toFixed(4)}|${this.renderScale.toFixed(3)}`;
+    const camKey = `${padVisible ? 1 : 0}|${effAz.toFixed(4)}|${el.toFixed(4)}|${layoutId}|${tabletPad}|${this.camera.aspect.toFixed(4)}|${this.renderScale.toFixed(3)}|${this.watchAmt.toFixed(3)}|${this.tvAmt.toFixed(3)}`;
     if (camKey !== this.lastCamKey) {
       this.lastCamKey = camKey;
       const baseDist = layoutId === '108' ? 9.7 : layoutId === '98' ? 8.95 : 8.1;
       const reqHalfW = (layoutId === '108' ? 1.98 : layoutId === '98' ? 1.79 : 1.56) + tabletPad * 0.12;
       const tanHalfFov = Math.tan((this.camera.fov * Math.PI) / 360);
       const aspectFitDist = reqHalfW / (tanHalfFov * Math.max(0.55, this.camera.aspect));
-      const dist = Math.max(baseDist, aspectFitDist) / Math.max(0.25, this.renderScale);
+      // Watch-together: pull back and tilt up so the TV lifted overhead fits where the desk used to be
+      // Dancing needs far less headroom than the TV does
+      const watchFrame =
+        smoothstep(0, 1, this.watchAmt) * mix(0.36, 1, clamp(this.tvAmt / Math.max(0.001, this.watchAmt), 0, 1));
+      const dist = (Math.max(baseDist, aspectFitDist) / Math.max(0.25, this.renderScale)) * (1 + 0.52 * watchFrame);
+      const lookAt = this.tmpV1.copy(this.camAnchor);
+      lookAt.y += 1.52 * watchFrame;
       this.camera.position.set(
-        this.camAnchor.x + Math.sin(effAz) * Math.cos(el) * dist,
-        this.camAnchor.y + Math.sin(el) * dist,
-        this.camAnchor.z + Math.cos(effAz) * Math.cos(el) * dist,
+        lookAt.x + Math.sin(effAz) * Math.cos(el) * dist,
+        lookAt.y + Math.sin(el) * dist,
+        lookAt.z + Math.cos(effAz) * Math.cos(el) * dist,
       );
-      this.camera.lookAt(this.camAnchor);
+      this.camera.lookAt(lookAt);
       // Extend the image on the left for the Magic Trackpad without moving the viewpoint.
       // Preserve desktopStage's extended right-hand frustum whenever a handover stage is open.
       if (!this.stageViewActive) {
@@ -7917,6 +8490,8 @@ export class KuroCatEngine3D {
     const idleSec = t - this.lastInput;
     const blockingSleep =
       this.agentThinking ||
+      this.watchTvActive ||
+      this.danceActive ||
       scruffWanted ||
       dizzyActive ||
       peekWanted ||
@@ -8070,11 +8645,12 @@ export class KuroCatEngine3D {
     const cross = clamp(this.sCross.step(this.isCross ? 1 : 0, dt), 0, 1);
 
     // Calm idle fidgets & feline life vignettes (doze, yawn, stretch, groom, knead!)
-    if (isNaiwa || this.agentThinking) this.idleAct = null;
+    if (isNaiwa || this.agentThinking || this.danceActive) this.idleAct = null;
     if (this.idleAct && t > this.idleAct.t0 + this.idleAct.dur) this.idleAct = null;
     if (
       !isNaiwa &&
       !this.agentThinking &&
+      !this.danceActive &&
       !this.idleAct &&
       !this.asleep &&
       !this.knittingActive &&
@@ -8253,7 +8829,7 @@ export class KuroCatEngine3D {
       }
       this.desk.deskGroup.position.set(0, deskHopY - peek * 1.65, 0);
     }
-    this.desk.deskGroup.visible = peek < 0.85;
+    this.desk.deskGroup.visible = peek < 0.85 && this.watchAmt < 0.35;
     this.catShadow.visible = !isNaiwaStanding && this.chromaKeyBg === null && peek < 0.35;
 
     // 4) Spine lean, hunch, squash & breathing on continuous one-piece body (+ scruff lift & pendulum!)
@@ -8270,6 +8846,78 @@ export class KuroCatEngine3D {
     const typingMotionAtten = (syntheticTyping ? 0.42 : 1.0) * this.getSmallStageAtten();
     const gamepadHolding =
       this.desk.isGamepadActive() && !this.asleep && !this.privacyMode && scruff < 0.12 && peek < 0.25;
+    // Watch-together: the desk is put away and a TV rises overhead, gripped by both paws
+    const watchHolding =
+      this.watchTvActive && !this.asleep && !this.privacyMode && !this.treatActive && scruff < 0.12 && peek < 0.25;
+    const danceHolding =
+      this.danceActive &&
+      !watchHolding &&
+      !this.asleep &&
+      !this.privacyMode &&
+      !this.treatActive &&
+      scruff < 0.12 &&
+      peek < 0.25;
+    const poseHolding = watchHolding || danceHolding;
+    this.watchAmt += ((poseHolding ? 1 : 0) - this.watchAmt) * approach(poseHolding ? 9 : 16, dt);
+    if (this.watchAmt < 0.003 && !poseHolding) this.watchAmt = 0;
+    this.tvAmt += ((watchHolding ? 1 : 0) - this.tvAmt) * approach(watchHolding ? 9 : 16, dt);
+    if (this.tvAmt < 0.003 && !watchHolding) this.tvAmt = 0;
+    this.danceAmt += ((danceHolding ? 1 : 0) - this.danceAmt) * approach(danceHolding ? 7 : 12, dt);
+    if (this.danceAmt < 0.003 && !danceHolding) this.danceAmt = 0;
+    const watchLift = smoothstep(0, 1, this.watchAmt);
+    const tvLift = smoothstep(0, 1, this.tvAmt);
+    const danceMix = smoothstep(0, 1, this.danceAmt);
+    // Dance clock: two beats a second; each move lasts eight beats
+    // Running is a quick scamper, much faster than any dance beat
+    if (this.danceAmt > 0) this.danceClock += dt * mix(1, 0.8 + 0.7 * this.danceGallop, clamp(this.danceStride / 0.2, 0, 1));
+    else this.danceClock = 0;
+    const danceBeat = this.danceClock * 2;
+    const danceSeg = Math.floor(danceBeat / 8);
+    void danceSeg;
+    const danceMove = danceMoveIndex(this.danceStyle, danceBeat, this.danceMoveOffset);
+    const danceBodyNow = danceBody(this.danceStyle, danceMove, danceBeat);
+    this.danceSway = danceMix * Math.sin(Math.PI * danceBeat);
+    this.danceLean = danceMix * danceBodyNow.lean;
+    this.danceStep = danceBodyNow.step;
+    this.danceKnee = danceMix * danceBodyNow.knee;
+    this.danceCrouch += (danceMix * danceBodyNow.crouch - this.danceCrouch) * approach(8, dt);
+    // ...and bouncy: a springy hop with every footfall
+    const runAmt = clamp(this.danceStride / 0.2, 0, 1);
+    const danceBounce =
+      danceMix *
+      mix(
+        0.085 * Math.abs(Math.sin(Math.PI * danceBeat)),
+        // Walking barely bobs; a gallop has one big springy leap per stride
+        mix(0.025 * Math.abs(Math.sin(Math.PI * 2 * danceBeat)), 0.2 * Math.max(0, Math.sin(Math.PI * 2 * danceBeat + 0.5)), this.danceGallop),
+        runAmt,
+      );
+    this.danceSpin = danceMix * (Math.PI * 2 * danceBodyNow.spin + (danceBodyNow.turn ?? 0));
+    this.danceStride = danceMix * (danceBodyNow.stride ?? 0);
+    this.dancePitch += (danceMix * (danceBodyNow.pitch ?? 0) - this.dancePitch) * approach(8, dt);
+    this.danceRunPhase = Math.PI * 2 * danceBeat;
+    this.danceGallop += (danceMix * (danceBodyNow.gallop ?? 0) - this.danceGallop) * approach(4, dt);
+    // Galloping rocks the body: nose down as the front paws land, rump down as the hind legs gather
+    this.danceRock = 0.14 * this.danceGallop * runAmt * Math.sin(this.danceRunPhase - 0.6);
+    // Stand up on splayed hind legs while lifting
+    const standStill = 0.46 * watchLift * (1 - 0.42 * this.danceCrouch);
+    this.watchStand = standStill + danceBounce;
+    if (this.watchTv) {
+      const tv = this.watchTv;
+      tv.visible = this.tvAmt > 0.02;
+      if (tv.visible) {
+        // Chicken-head stabilisation: the TV is pinned in world space and never bobs with the body
+        const standing = isNaiwaStanding ? 0.30 : standStill;
+        tv.position.set(this.homePos.x, mix(0.9, 2.12, tvLift) + standing, this.homePos.z + 0.30);
+        // Face the camera squarely so the TV reads as a clean rectangle, not a tilted trapezoid
+        tv.quaternion.copy(this.camera.quaternion);
+        tv.scale.setScalar(mix(0.2, 1, tvLift));
+        tv.updateMatrixWorld(true);
+        this.watchGripL.set(-0.74, -0.16, 0.06).applyMatrix4(tv.matrixWorld);
+        this.watchGripR.set(0.74, -0.16, 0.06).applyMatrix4(tv.matrixWorld);
+        const pulse = 0.82 + 0.18 * Math.sin(t * 6.5);
+        for (const spark of this.watchSparks) spark.scale.set(pulse, 1, 1);
+      }
+    }
     const wantMouseLean =
       mousing && !peekWanted && scruff < 0.08 && !gamepadHolding && !this.asleep && !this.privacyMode ? 1 : 0;
     const mouseLean = clamp(this.sMouseLean.step(wantMouseLean, dt), 0, 1.15) * peekCalm * (1 - scruff);
@@ -8339,6 +8987,8 @@ export class KuroCatEngine3D {
     // rotates into an asymmetric ±29px vertical head shift that strands one paw and buries the other!
     this.bend.x = this.sShift.step(targetShift * peekCalm, dt) * peekCalm;
     this.bend.z = this.sHunch.step(targetHunch * peekCalm, dt) * peekCalm;
+    // Dancing: the shoulders swing against the hips
+    this.bend.x += 0.12 * this.danceLean;
     this.bend.squash = this.sSquash.step(targetSquash, dt);
     this.bend.bellySwell =
       (this.sleepAmt * 0.095 - scruff * 0.16 - this.stretchAmt * 0.05) * peekCalm;
@@ -8348,9 +8998,10 @@ export class KuroCatEngine3D {
     const scruffRotZ = clamp(scruff * this.scruffSwing * 0.21, -0.38, 0.38);
     const mouseTiltZ = 0.022 * mouseLean;
     const mouseScootX = -0.11 * mouseLean;
-    const baseRotZ = clamp(scruffRotZ + mouseTiltZ, -0.38, 0.38);
-    const baseRootX = this.homePos.x + Math.sin(scruffRotZ) * 1.32 + mouseScootX;
-    const baseRootY = this.homePos.y + scruff * 0.08 + (1 - Math.cos(scruffRotZ)) * 0.55;
+    const baseRotZ = clamp(scruffRotZ + mouseTiltZ - 0.05 * this.danceLean, -0.38, 0.38);
+    const baseRootX = this.homePos.x + Math.sin(scruffRotZ) * 1.32 + mouseScootX + 0.09 * this.danceLean;
+    const baseRootY =
+      this.homePos.y + scruff * 0.08 + (1 - Math.cos(scruffRotZ)) * 0.55 + (isNaiwaStanding ? 0 : this.watchStand);
     const baseRootZ = this.homePos.z;
 
     const peekEdgeSign = this.peekVisualEdge === 'left' ? -1 : 1;
@@ -8380,9 +9031,61 @@ export class KuroCatEngine3D {
       this.catRoot.position.set(baseRootX, baseRootY, baseRootZ);
       this.catRoot.rotation.z = baseRotZ;
     }
+    if (this.danceAmt > 0 || this.catRoot.rotation.y !== 0) {
+      this.catRoot.rotation.y = this.danceAmt > 0 ? this.danceSpin : 0;
+    }
+    // Running leans the body forward along the way it faces (turn first, then lean)
+    const leaning = this.dancePitch > 0.001;
+    this.catRoot.rotation.order = leaning ? 'YXZ' : 'XYZ';
+    this.catRoot.rotation.x = leaning ? this.dancePitch + this.danceRock : 0;
+    const quad = clamp(this.dancePitch / 1.15, 0, 1);
+    if (quad > 0.001) {
+      // On all fours the body lies forward from its feet: slide it back so the cat stays centred, and up onto its legs
+      const sc = this.catRoot.scale.y;
+      const yaw = this.catRoot.rotation.y;
+      this.catRoot.position.x -= Math.sin(yaw) * QUAD_BACK * sc * quad;
+      this.catRoot.position.z -= Math.cos(yaw) * QUAD_BACK * sc * quad;
+      this.catRoot.position.y += QUAD_LIFT * sc * quad;
+      this.catRoot.updateMatrixWorld(true);
+    }
+    if (this.danceAmt > 0 || this.danceBallMesh?.visible) {
+      // Basketball prop for the routines that use one
+      const floorLocal = -this.watchStand / Math.max(0.01, this.catRoot.scale.y);
+      const hasBall =
+        this.danceAmt > 0.25 && danceBall(this.danceStyle, danceMove, danceBeat, floorLocal, this.tmpV2);
+      if (hasBall) {
+        const ball = this.ensureDanceBall();
+        this.catRoot.updateMatrixWorld(true);
+        const target = this.tmpV2.applyMatrix4(this.catRoot.matrixWorld);
+        if (!ball.visible) ball.position.copy(target);
+        else ball.position.lerp(target, approach(26, dt));
+        ball.visible = true;
+        ball.scale.setScalar(this.catRoot.scale.y * smoothstep(0.25, 0.8, this.danceAmt));
+        ball.rotation.y += dt * 2.4;
+      } else if (this.danceBallMesh) {
+        this.danceBallMesh.visible = false;
+      }
+    }
     const scruffSwingClamped = clamp(this.scruffSwing, -1.6, 1.6);
     const mouseTiltSin = Math.sin(mouseTiltZ) * (1 - scruff);
     this.catShadow.rotation.set(-Math.PI / 2, 0, -mouseTiltZ * (1 - scruff));
+    // The shadow belongs on the floor under the feet, not stuck to the body: when the cat stands up
+    // (TV, dancing) the body rises but the shadow stays down
+    const standDrop = isNaiwaStanding ? 0 : this.watchStand / Math.max(0.01, this.catRoot.scale.y);
+    if (quad > 0.001) {
+      // On all fours the body is tipped forward: keep the shadow flat on the floor, under the belly and all four feet
+      this.tmpV2.set(0, 0.004 - standDrop - QUAD_LIFT, 0.5 * (QUAD_FRONT_Z + QUAD_HIND_Z) + 0.12).applyAxisAngle(X_AXIS, -this.catRoot.rotation.x);
+      this.catShadow.position.set(0, 0.003 - standDrop, 0.02).lerp(this.tmpV2, quad);
+      this.catShadow.rotation.x = -Math.PI / 2 - this.catRoot.rotation.x;
+      this.catShadow.scale.set(1 - 0.12 * quad, 1 + 0.45 * quad, 1);
+      this.quadShadow = true;
+    } else {
+      if (this.quadShadow) {
+        this.quadShadow = false;
+        this.catShadow.scale.set(1, 1, 1);
+      }
+      this.catShadow.position.set(0, 0.003 - standDrop, 0.02);
+    }
     for (const hp of this.hindPaws) {
       hp.mesh.visible = peek < 0.30;
       hp.mesh.position.set(
@@ -8392,6 +9095,46 @@ export class KuroCatEngine3D {
       );
       hp.mesh.rotation.x = scruff * 0.45;
       hp.mesh.rotation.z = scruff * scruffSwingClamped * 0.14 - mouseTiltZ * (1 - scruff);
+      if (this.watchStand > 0.001) {
+        // Feet stay planted on the floor, spread wide, while the body rises
+        const running = clamp(this.danceStride / 0.3, 0, 1);
+        hp.mesh.position.x += hp.baseX * ((0.42 * watchLift + 0.2 * this.danceCrouch) * (1 - 0.9 * running) + 0.22 * this.danceKnee);
+        if (running > 0.001) {
+          // Running: each foot swings forward off the floor, then pushes back along it
+          const ph = this.danceRunPhase + (hp.baseX > 0 ? Math.PI : 0);
+          hp.mesh.position.z += this.danceStride * Math.sin(ph);
+          hp.mesh.position.y += 0.55 * this.danceStride * Math.max(0, Math.cos(ph));
+        }
+        hp.mesh.position.y -= this.watchStand / Math.max(0.01, this.catRoot.scale.y);
+        // Dance steps: the feet take turns lifting on the beat
+        hp.mesh.position.y += 0.11 * this.danceStep * Math.max(0, this.danceSway * Math.sign(hp.baseX));
+        if (quad > 0.001) {
+          const sd = hp.baseX > 0 ? 1 : -1;
+          this.quadFoot(false, sd, hp.baseY, this.tmpV2);
+          hp.mesh.position.lerp(this.tmpV2, quad);
+          hp.mesh.rotation.x -= this.catRoot.rotation.x * quad;
+        }
+      }
+    }
+    if (this.watchLegs.length) {
+      const showLegs = this.watchStand > 0.02 && peek < 0.3 && !isNaiwaStanding;
+      this.catRoot.updateMatrixWorld(true);
+      for (const leg of this.watchLegs) {
+        leg.limb.fill.mesh.visible = showLegs;
+        for (const c of leg.limb.caps) c.visible = showLegs;
+        if (!showLegs) continue;
+        const hp = this.hindPaws[leg.s < 0 ? 0 : 1];
+        hp.mesh.getWorldPosition(leg.foot);
+        this.tmpPawLocal.set(leg.s * 0.30, 0.34, 0.20);
+        this.attachLocal(this.tmpPawLocal, leg.hip);
+        leg.limb.update(
+          (u, out) => {
+            out.lerpVectors(leg.hip, leg.foot, u);
+            out.x += leg.s * 0.05 * Math.sin(u * Math.PI);
+          },
+          (u) => mix(0.215, 0.135, u),
+        );
+      }
     }
 
     // 5) Head pose & silky eye tracking (eye-centered radial vector in 'window' mode so tiny
@@ -8584,9 +9327,11 @@ export class KuroCatEngine3D {
         ? Math.sin((1 - dizzyRem / 0.42) * Math.PI * 6) * 0.24 * (dizzyRem / 0.42)
         : 0;
 
-    this.headRot.pitch = this.sPitch.step(targetPitch, dt);
+    // (on all fours the head lifts back up to look where it is going)
+    this.headRot.pitch = this.sPitch.step(targetPitch, dt) - 0.84 * this.dancePitch - 0.6 * this.danceRock + 0.05 * clamp(this.dancePitch, 0, 1) * Math.sin(this.danceRunPhase * 2);
     this.headRot.yaw = this.sYaw.step(targetYaw, dt);
-    this.headRot.roll = this.sRoll.step(targetRoll, dt) + wakeShake + this.boopShake + dizzyRecoveryShake;
+    this.headRot.roll =
+      this.sRoll.step(targetRoll, dt) + wakeShake + this.boopShake + dizzyRecoveryShake - 0.14 * clamp(this.danceLean, -1.2, 1.2);
 
     // Deform one-piece body+head smoothly & sync headMount + optional collar!
     this.deformCatBody();
@@ -8704,6 +9449,11 @@ export class KuroCatEngine3D {
       this.headsetGroup.visible = false;
     }
 
+    if (this.gazeOverride) {
+      // A play scene is steering the eyes (e.g. watching the fish it chases)
+      targetGazeX = this.gazeOverride.x;
+      targetGazeY = -this.gazeOverride.y;
+    }
     const gazeX = this.sGazeX.step(targetGazeX, dt);
     const gazeY = this.sGazeY.step(targetGazeY, dt);
 
@@ -8978,9 +9728,29 @@ export class KuroCatEngine3D {
       }
       pt.x += Math.sin(this.tailPhase * 1.5 + i * 0.68) * 0.045 * w * tailSway;
       pt.y += Math.sin(this.tailPhase * 1.25 + i * 0.85) * 0.05 * w * w * tailSway;
+      const runTail = clamp(this.danceStride / 0.12, 0, 1);
+      if (runTail > 0.001) {
+        // On all fours the tail is carried like a real cat's: straight up off the rump with a soft backward
+        // curve and a little hook at the tip when walking, streaming out behind at a gallop, and swaying
+        // gently from side to side with the steps (never slumped over to one side as when sitting)
+        const g = this.danceGallop;
+        const hook = smoothstep(0.65, 1, w);
+        const sway = Math.sin(this.danceRunPhase - w * 1.9) * w * mix(0.07, 0.04, g);
+        // (worked out level with the floor, then turned into the tipped-forward body's own frame)
+        tmpTail
+          .set(
+            sway,
+            mix(0.8 * w * (1 - 0.14 * w) - 0.05 * hook, 0.3 * w + 0.12 * w * w, g) + 0.03 * Math.sin(this.danceRunPhase * 2 - w * 2.4) * w,
+            mix(-0.26 * (1 - (1 - w) * (1 - w)) - 0.12 * hook, -0.8 * w, g),
+          )
+          .applyAxisAngle(X_AXIS, -this.catRoot.rotation.x);
+        tmpTail.y += 0.3;
+        tmpTail.z -= 0.42;
+        pt.lerp(tmpTail, runTail);
+      }
       this.attachLocal(pt, attached);
       loose.copy(pt).add(this.catRoot.position);
-      pt.lerpVectors(attached, loose, smoothstep(0.1, 0.7, w));
+      pt.lerpVectors(attached, loose, smoothstep(0.1, 0.7, w) * (1 - runTail));
     }
 
     // 9) Compute Plan A Gamepad 3-limb targets (Left Paw + Right Paw + Signature Cat Tail 3rd hand!)
@@ -9065,6 +9835,8 @@ export class KuroCatEngine3D {
     const privacyCover = smoothstep(0.05, 0.92, this.privacyClose) * peekCalm;
     const updatePaw = (paw: PawTrack3D, isLeft: boolean) => {
       const activeForPrivacy = this.privacyClose > 0.05 && peek < 0.25;
+      const activeForWatch = !activeForPrivacy && watchHolding;
+      const activeForDance = !activeForPrivacy && danceHolding;
       const activeForTreat =
         !activeForPrivacy &&
         scruff < 0.12 &&
@@ -9132,6 +9904,7 @@ export class KuroCatEngine3D {
         this.thinkAmt > 0.08;
 
       const wantTuck =
+        !activeForWatch &&
         !activeForPrivacy &&
         !activeForTreat &&
         !activeForMouse &&
@@ -9164,6 +9937,37 @@ export class KuroCatEngine3D {
         this.tmpV1.set(ex - paw.side * shyBob * 0.35, ey + shyBob, ez + shyBob * 0.25);
         this.tmpV1.applyMatrix4(this.headMount.matrixWorld);
         paw.pos.lerp(this.tmpV1, approach(20, dt));
+        paw.spring.x.copy(paw.pos);
+        paw.spring.v.set(0, 0, 0);
+        paw.last.copy(paw.pos);
+        return;
+      }
+
+      if (activeForWatch) {
+        // Both paws reach straight up to grip the two feet of the overhead TV
+        paw.pos.lerp(isLeft ? this.watchGripL : this.watchGripR, approach(18, dt));
+        paw.spring.x.copy(paw.pos);
+        paw.spring.v.set(0, 0, 0);
+        paw.last.copy(paw.pos);
+        return;
+      }
+
+      if (activeForDance) {
+        const sd = isLeft ? -1 : 1;
+        dancePaw(this.danceStyle, danceMove, danceBeat, sd, this.tmpV1);
+        if (this.hoodDecor && this.tmpV1.z < 0.8) {
+          // A hood makes the head much wider: keep raised paws out past its sides
+          const beside = smoothstep(0.95, 1.25, this.tmpV1.y);
+          this.tmpV1.x = sd * Math.max(sd * this.tmpV1.x, 1.16 * beside);
+        }
+        const quadPaw = clamp(this.dancePitch / 1.15, 0, 1);
+        if (quadPaw > 0.001) {
+          // On all fours the front paws walk on the floor too
+          this.quadFoot(true, sd, 0.1, this.tmpV2);
+          this.tmpV1.lerp(this.tmpV2, quadPaw);
+        }
+        this.tmpV1.applyMatrix4(this.catRoot.matrixWorld);
+        paw.pos.lerp(this.tmpV1, approach(mix(13, 34, quadPaw), dt));
         paw.spring.x.copy(paw.pos);
         paw.spring.v.set(0, 0, 0);
         paw.last.copy(paw.pos);
@@ -9450,6 +10254,23 @@ export class KuroCatEngine3D {
         mix(activeC2Z, 0.082 * armChubby, tuck) * peekCalm,
       );
       arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72).add(this.tmpArmOff);
+
+      for (const topper of this.hoodToppers) topper.visible = this.tvAmt < 0.3;
+      if (this.tvAmt > 0.01 || this.danceAmt > 0.01) {
+        // Paws overhead (TV or dancing): bow the elbows out and forward so the arms clear the head, its
+        // glasses and headset however the cat sways underneath
+        const raised = smoothstep(0.25, 0.75, arm.hand.y - arm.shoulder.y);
+        const bow = Math.max(smoothstep(0, 1, this.tvAmt), smoothstep(0, 1, this.danceAmt) * raised);
+        arm.c1.x += arm.s * 0.34 * bow;
+        arm.c1.z += 0.10 * bow;
+        arm.c2.x += arm.s * 0.30 * bow;
+        arm.c2.z += 0.06 * bow;
+        if (this.hoodDecor) {
+          // ...and further still around a hood
+          arm.c1.x += arm.s * 0.26 * bow;
+          arm.c2.x += arm.s * 0.30 * bow;
+        }
+      }
 
       if (peek > 0.004) {
         // Route the wrist horizontally straight from behind the monitor bezel into the paw so the bezel

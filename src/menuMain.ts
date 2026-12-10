@@ -1,4 +1,5 @@
 import './style.css';
+import { initPlayMenu } from './menuPlay';
 import { syncDeskOptions } from './deskOptions';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -2733,6 +2734,7 @@ async function bootstrap(): Promise<void> {
     }
   }
   inTauriMode = inTauri;
+  initPlayMenu();
   initInlineWardrobe({
     isTauri: () => inTauriMode,
     getCatBreed: () => settings.catBreed || 'black',

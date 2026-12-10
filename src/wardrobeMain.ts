@@ -89,6 +89,12 @@ const ACCESSORY_DEFAULTS: Record<string, AccessoryDefaultMeta> = {
   'round-glasses': { name: '学霸金丝圆框眼镜', recolorable: false, defaultColor: '#e6be5a', defaultAccent: '#9fdcff' },
   'heart-blush': { name: '星光爱心腮红贴', recolorable: false, defaultColor: '#ff7fa8', defaultAccent: '#ffe27a' },
   'red-bowtie': { name: '绅士丝绒蝴蝶领结', recolorable: true, defaultColor: '#d93b48', defaultAccent: '#f5c842' },
+  'big-bow': { name: '软萌大蝴蝶结', recolorable: true, defaultColor: '#ff7fa8', defaultAccent: '#ffd1e0' },
+  antlers: { name: '圣诞驯鹿角', recolorable: true, defaultColor: '#a9713f', defaultAccent: '#e0453a' },
+  'fortune-cap': { name: '新年招财小帽', recolorable: true, defaultColor: '#d6322f', defaultAccent: '#f5c842' },
+  'knit-scarf': { name: '暖暖毛线围巾', recolorable: true, defaultColor: '#e8604c', defaultAccent: '#fff3d6' },
+  'xmas-outfit': { name: '圣诞小斗篷', recolorable: true, defaultColor: '#d6322f', defaultAccent: '#ffffff' },
+  'newyear-outfit': { name: '新年唐装小褂', recolorable: true, defaultColor: '#cf2b2b', defaultAccent: '#f5c842' },
 };
 
 const BUILTIN_IDS = new Set([
