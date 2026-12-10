@@ -446,7 +446,9 @@ export class PlayScenesController {
         this.say(t('play.busy'), 4000, true);
         return;
       }
+      // Whatever else was going on stops at once
       if (this.dancing) this.stopDance(false);
+      if (this.game) this.stopGame(true);
       this.toggleWatch();
       return;
     }
@@ -1397,6 +1399,9 @@ export class PlayScenesController {
 
   private startGame(game: MiniGame): void {
     if (this.game) this.stopGame(true);
+    // Starting a game puts the TV away and ends the dance straight away
+    if (this.watching) this.toggleWatch();
+    if (this.dancing) this.stopDance(false);
     this.dismissAlert(false);
     this.endSnack();
     if (this.combo > 0) this.finishCombo();
