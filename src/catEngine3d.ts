@@ -1,5 +1,4 @@
 import { DANCE_BALL_RADIUS, danceBall, danceBody, danceMoveIndex, dancePaw, normalizeDanceStyle, type DanceStyle } from './danceMoves';
-import { drawWatchTvScreen } from './watchTvScreen';
 import { getFestiveOutfit, type FestiveOutfitSpec } from './festiveOutfits';
 import * as THREE from 'three';
 import {
@@ -5816,33 +5815,37 @@ export class KuroCatEngine3D {
   private ensureWatchTv(): THREE.Group {
     if (this.watchTv) return this.watchTv;
     // Local origin = bottom-centre of the TV frame, so the paws can grip the two little feet below it
-    const W = 3.85;
+    // The opening inside the frame is 16:9, like the videos it frames
+    const W = 3.59;
     const H = 2.05;
     const group = new THREE.Group();
     const frameMat = new THREE.MeshBasicMaterial({ color: '#3a3f4a' });
     const darkMat = new THREE.MeshBasicMaterial({ color: '#191c24' });
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.07), frameMat);
-    frame.position.y = H / 2;
-    group.add(frame);
-    const inner = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.07, H - 0.07), darkMat);
-    inner.position.set(0, H / 2, 0.036);
-    group.add(inner);
-    const canvas = document.createElement('canvas');
-    canvas.width = 384;
-    canvas.height = 216;
-    const sctx = canvas.getContext('2d');
-    if (sctx) {
-      sctx.translate(192, 108);
-      drawWatchTvScreen(sctx, 384, 216);
+    // The screen is a see-through opening: park a video window (e.g. browser picture-in-picture) behind
+    // the pet and it shows inside the frame, as if playing on the TV the cat is holding up
+    const B = 0.075;
+    const rim = 0.03;
+    for (const [x, y, w, h] of [
+      [0, H - B / 2, W, B],
+      [0, B / 2, W, B],
+      [-(W - B) / 2, H / 2, B, H],
+      [(W - B) / 2, H / 2, B, H],
+    ]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.07), frameMat);
+      bar.position.set(x, y, 0);
+      group.add(bar);
     }
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(W - 0.15, H - 0.15),
-      new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }),
-    );
-    screen.position.set(0, H / 2, 0.038);
-    group.add(screen);
+    // Thin dark bezel just inside the frame
+    for (const [x, y, w, h] of [
+      [0, H - B - rim / 2, W - 2 * B, rim],
+      [0, B + rim / 2, W - 2 * B, rim],
+      [-(W / 2 - B - rim / 2), H / 2, rim, H - 2 * B],
+      [W / 2 - B - rim / 2, H / 2, rim, H - 2 * B],
+    ]) {
+      const edge = new THREE.Mesh(new THREE.PlaneGeometry(w, h), darkMat);
+      edge.position.set(x, y, 0.036);
+      group.add(edge);
+    }
     const led = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.022), new THREE.MeshBasicMaterial({ color: '#7a8292' }));
     led.position.set(0, 0.036, 0.04);
     group.add(led);

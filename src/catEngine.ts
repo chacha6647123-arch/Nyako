@@ -1,4 +1,3 @@
-import { drawWatchTvScreen } from './watchTvScreen';
 import { DANCE_BALL_RADIUS, danceBall, danceBody, danceMoveIndex, dancePaw, normalizeDanceStyle, type DanceStyle } from './danceMoves';
 import { getFestiveOutfit, type FestiveOutfitSpec } from './festiveOutfits';
 import {
@@ -2537,7 +2536,11 @@ export class KuroCatEngine {
     ctx.translate(0, -h / 2 - 1);
     this.roundRect(ctx, -sw / 2, -sh / 2, sw, sh, 3);
     ctx.clip();
-    drawWatchTvScreen(ctx, sw, sh);
+    // See-through opening: a video window parked behind the pet shows inside the frame
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-sw / 2, -sh / 2, sw, sh);
+    ctx.globalCompositeOperation = 'source-over';
     ctx.restore();
     // Comic "ta-da!" dashes flanking the cat
     const pulse = 0.82 + 0.18 * Math.sin(t * 6.5);
